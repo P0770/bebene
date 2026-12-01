@@ -91,7 +91,7 @@ projets = ShowSettings(section)), Terminal ; utilisable aussi en Flash ; ARCHIVE
 - Raccourci Ctrl+Alt+C, icône dans la zone de notification, entrée « Bébène » dans le menu Démarrer.
 
 ## Règles
-- PAS DE VERSION MAC pour l instant (décision de Mattéo, 2026-11-23) : ne pas compiler, publier ni mettre à jour mac/ ; le job « Version Mac » du workflow est désactivé (if: false). On en refera une de temps en temps, seulement sur demande.
+- PAS DE VERSION MAC pour l instant (décision de Mattéo, 2026-11-23, redite le 2026-12-01 : job « Version Mac » remis en if: false après la 1.60, qui a encore publié Bebene-mac-1.60.zip) : ne pas compiler, publier ni mettre à jour mac/ ; le job « Version Mac » du workflow est désactivé (if: false). On en refera une de temps en temps, seulement sur demande.
 - Bébène ne peut PAS se modifier lui-même : chaque conversation de Bébène charge `garde-settings.json` (hook PreToolUse `garde.ps1`, dans %LOCALAPPDATA%ClaudeCompanion) qui bloque toute écriture/commande visant claude-companion, ClaudeCompanion (install, registre, données). Seul Claude Code dans le terminal fait évoluer Bébène. Le projet est masqué du menu des projets de Bébène.
 - Paquet à partager : double-clic sur `Créer le paquet Bébène.cmd` (script `creer-paquet.ps1`) → `paquets/Bebene-<version>-<date>.zip` (app compilée + hub-modele sans infos perso + LISEZMOI). L app n a plus de bouton d export.
 - À CHAQUE nouvelle fonction ou amélioration visible de Bébène : ajouter ou mettre à jour son entrée dans `fonctions.json` (cat, titre, depuis = version, desc, ex = exemple concret). Les réglages l affichent automatiquement (« Ce que Bébène sait faire », badge « Nouveau » pour la version en cours).

@@ -58,6 +58,7 @@ jobs:
   mac:
     name: Version Mac
     needs: bebene
+    if: false   # version Mac en pause (décision de Mattéo, 2026-12-01) : remettre pour la republier
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
