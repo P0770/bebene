@@ -19,10 +19,10 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: System.Reflection.AssemblyTitle("Bébène")]
 [assembly: System.Reflection.AssemblyProduct("Bébène")]
-[assembly: System.Reflection.AssemblyVersion("1.59.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.60.0.0")]
 
 static class Program {
-    public const string Version = "1.59";
+    public const string Version = "1.60";
     public static bool OpenSetup;
     public static readonly uint Pid = (uint)Process.GetCurrentProcess().Id;   // identifiant de Bébène (lu une seule fois)   // --setup : ouvrir directement l'assistant d'installation
 
@@ -69,6 +69,16 @@ static class Program {
     static void Main(string[] args) {
         if (args.Length == 1 && args[0] == "--garde") { Environment.Exit(ChatPanel.Guard()); return; }   // hook PreToolUse (avant tout le reste : appelé à chaque action de Claude)
         Util.DpiAware();                                  // avant toute fenêtre : sinon Windows étire Bébène (flou à 125 %, 150 %…)
+        if (args.Length >= 1 && args[0] == "--accomp") {  // volet d écriture accompagnée seul (essai) : --accomp [id de séance] ; sans id = séances à reprendre
+            Application.EnableVisualStyles(); Application.Run(new AccompWindow(args.Length > 1 ? args[1] : null)); return;
+        }
+        if (args.Length == 3 && args[0] == "--relirtest") {   // test réel : séance resynchronisée puis relecture finale (Sonnet) → JSON
+            var s = Seances.Load(args[1]); Seances.Sync(s);
+            File.WriteAllText(args[2], AccompWindow.Relire(s), new UTF8Encoding(false)); return;
+        }
+        if (args.Length == 3 && args[0] == "--veriftest") {   // test réel : relecture Haiku d un passage (prompt dans un fichier) → JSON
+            File.WriteAllText(args[2], AccompWindow.Verifier(File.ReadAllText(args[1], Encoding.UTF8)), new UTF8Encoding(false)); return;
+        }
         if (args.Length == 2 && args[0] == "--clicktest") {   // test : décision « clic ailleurs » (sans toucher à la souris)
             Application.EnableVisualStyles();
             ChatPanel.NoActivate = true;
@@ -85,6 +95,47 @@ static class Program {
                     sb.AppendLine("discussion=" + d.Panel.IsElsewhere(d.Panel.Handle));
                     sb.AppendLine("chat=" + d.Panel.IsElsewhere(d.Handle));
                     sb.AppendLine("visible-dans-fenetre=" + (b.Contains(vb) && vb.Width > 100));
+                    File.WriteAllText(args[1], sb.ToString(), Encoding.UTF8);
+                    Application.Exit();
+                };
+                t.Start();
+            };
+            Application.Run(d); return;
+        }
+        if (args.Length == 5 && args[0] == "--topwin") {      // test : fenêtre « toujours devant » d un AUTRE processus (x y l h), active, 12 s
+            Application.EnableVisualStyles();
+            var f = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = true, TopMost = true, StartPosition = FormStartPosition.Manual, BackColor = Color.SteelBlue,
+                Bounds = new Rectangle(int.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4])) };
+            f.Shown += (s, e) => { f.Activate(); var t = new System.Windows.Forms.Timer { Interval = 12000 }; t.Tick += (s2, e2) => f.Close(); t.Start(); };
+            Application.Run(f); return;
+        }
+        if (args.Length == 2 && args[0] == "--fronttest") {   // test : Bébène repasse devant une fenêtre « devant » étrangère, mais pas devant un plein écran
+            Application.EnableVisualStyles();
+            ChatPanel.NoActivate = true;
+            var d = new Companion(false);
+            var sb = new StringBuilder();
+            Func<string, Process> open = a => Process.Start(new ProcessStartInfo(Application.ExecutablePath, "--topwin " + a) { UseShellExecute = false });
+            Func<Process, IntPtr> win = p => { for (int i = 0; i < 40 && p.MainWindowHandle == IntPtr.Zero; i++) { Thread.Sleep(100); p.Refresh(); } return p.MainWindowHandle; };
+            d.Shown += (s, e) => {
+                d.TopMost = true; d.Show();
+                var p1 = open(d.Left + " " + d.Top + " " + d.Width + " " + d.Height);
+                IntPtr w1 = win(p1); Thread.Sleep(400);
+                sb.AppendLine("fenetre=" + (w1 != IntPtr.Zero));
+                sb.AppendLine("avant=" + (Companion.IsAbove(d.Handle, w1) ? "dessus" : "dessous"));
+                var t = new System.Windows.Forms.Timer { Interval = 4000 }; int step = 0; Process p2 = null; IntPtr w2 = IntPtr.Zero;
+                t.Tick += (s2, e2) => {
+                    if (step == 0) {
+                        sb.AppendLine("apres=" + (Companion.IsAbove(d.Handle, w1) ? "dessus" : "dessous"));
+                        try { p1.Kill(); } catch { }
+                        var b = Screen.FromControl(d).Bounds;
+                        p2 = open(b.Left + " " + b.Top + " " + b.Width + " " + b.Height); w2 = win(p2);
+                        step = 1; return;
+                    }
+                    t.Stop();
+                    sb.AppendLine("pleinecran-actif=" + (Companion.Foreground() == w2));
+                    sb.AppendLine("pleinecran=" + (Companion.IsAbove(d.Handle, w2) ? "dessus" : "dessous"));
+                    sb.AppendLine("fixes=" + d.FrontFixes);
+                    try { p2.Kill(); } catch { }
                     File.WriteAllText(args[1], sb.ToString(), Encoding.UTF8);
                     Application.Exit();
                 };
@@ -120,6 +171,7 @@ static class Program {
             }
             File.WriteAllText(args[2], sb.ToString(), Encoding.UTF8); return;
         }
+        if (args.Length == 2 && args[0] == "--agentstest") { File.WriteAllText(args[1], ChatPanel.AgentsFile()); return; }   // test : fichier des agents (chercheur, lecteur)
         if (args.Length == 2 && args[0] == "--guardtest") { File.WriteAllText(args[1], ChatPanel.GuardSettings()); return; }   // test : prépare le gardien
         if (args.Length == 2 && args[0] == "--setuptest") {   // test : vérifications de l'assistant + création du paquet
             var sb = new StringBuilder();
@@ -256,6 +308,31 @@ static class Program {
         }
         if (args.Length == 2 && args[0] == "--thinktest") { new Companion(false).ThinkPreview(args[1]); return; }
         if (args.Length == 2 && args[0] == "--progtest") { var pc = new Companion(false); pc.Progress(3, 5); pc.ReadyPreview(args[1], "thinking"); return; }
+        if (args.Length == 4 && args[0] == "--reperes") {                   // test : repères ✍ restants (format, fichier ou -, sortie)
+            string rk = Ecriture.KindOf(args[1]), rp = args[2] == "-" ? "" : args[2], res;
+            try { res = string.Join(",", Ecriture.Reperes(rk, rp).ToArray()); } catch (Exception e) { res = "ERREUR " + e.Message; }
+            File.WriteAllText(args[3], res, new UTF8Encoding(false)); return;
+        }
+        if (args.Length == 6 && args[0] == "--inserer") {                   // test : insère le texte d un fichier au repère (format, fichier ou -, id, texte.txt, sortie)
+            var r = Ecriture.Inserer(Ecriture.KindOf(args[1]), args[2] == "-" ? "" : args[2], args[3], File.ReadAllText(args[4], Encoding.UTF8));
+            File.WriteAllText(args[5], r.Length == 0 ? "OK" : "ERREUR " + r, new UTF8Encoding(false)); return;
+        }
+        if (args.Length == 4 && args[0] == "--consigne") { File.WriteAllText(args[3], Ecriture.ConsigneSquelette(args[1], args[2] == "-" ? "" : args[2]), new UTF8Encoding(false)); return; }   // test : consigne du squelette
+        if (args.Length == 3 && args[0] == "--seance") {                    // test : réponse de Claude → séance enregistrée, repères manquants
+            string err; var s = Seances.FromReply(File.ReadAllText(args[1], Encoding.UTF8), out err);
+            string res = s == null ? "ERREUR " + err : "OK " + s["id"] + " idees=" + ((System.Collections.ArrayList)s["idees"]).Count + " manquants=" + string.Join(",", Seances.Manquants(s).ToArray());
+            File.WriteAllText(args[2], res, new UTF8Encoding(false)); return;
+        }
+        if (args.Length == 2 && args[0] == "--seances") {                   // test : séances inachevées, puis reprise de chacune (à réinsérer)
+            var sb = new StringBuilder();
+            foreach (var e in Seances.EnCours()) {
+                var s = Seances.Load((string)e["id"]); string again;
+                try { again = string.Join(",", Seances.Sync(s).ToArray()); } catch (Exception x) { again = "ERREUR " + x.Message; }
+                var r = Seances.EnCours().Find(z => (string)z["id"] == (string)e["id"]);
+                sb.Append(e["titre"]).Append(" reste=").Append(r == null ? 0 : r["reste"]).Append('/').Append(e["total"]).Append(" reinserer=").Append(again).Append('\n');
+            }
+            File.WriteAllText(args[1], sb.ToString(), new UTF8Encoding(false)); return;
+        }
         if (args.Length == 2 && args[0] == "--screentest") { File.WriteAllText(args[1], ChatPanel.ScreenCommand(0) + "\n" + ChatPanel.ScreenDir(), new UTF8Encoding(false)); return; }   // test : commande de capture d écran
         if (args.Length == 3 && args[0] == "--sessdirtest") { File.WriteAllText(args[2], ChatPanel.SessionDir(args[1]) ?? "(introuvable)", new UTF8Encoding(false)); return; }   // test : dossier d origine d une session
         if (args.Length == 3 && args[0] == "--tpltest") {                   // test : analyse d un modèle (Claude écrit PROFIL.md), puis état
@@ -266,6 +343,7 @@ static class Program {
             }
             File.WriteAllText(args[2], new JavaScriptSerializer().Serialize(Templates.Status()) + "\n" + Templates.PersonaLine(), new UTF8Encoding(false)); return;
         }
+        if (args.Length == 2 && args[0] == "--icones") { new Companion(false).IconSheet(args[1]); return; }   // icônes et logo depuis le vrai sprite
         if (args.Length == 2 && args[0] == "--preview") { new Companion(false).Preview(args[1]); return; } // planche des poses
         bool first;
         using (new Mutex(true, "ClaudeCompanion_Singleton", out first)) {
@@ -283,6 +361,7 @@ static class Program {
             OpenSetup = Array.IndexOf(args, "--setup") >= 0;
             Updater.Init();     // version qui vient d être installée ? (pastille verte)
             Util.FreshPath();   // programmes installés après l ouverture de session (RTK, Node…) : visibles par Bébène et par Claude
+            Companion.Live = true;
             var c = new Companion(Array.IndexOf(args, "--background") < 0);
             StartWatchdog(c);
             Application.Run(c);
@@ -478,6 +557,53 @@ class Companion : Form {
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
+    // Rester devant : Windows fait passer au-dessus toute fenêtre « toujours devant » activée après nous (barre des tâches, Teams, PdfCraft…)
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    public static IntPtr Foreground() { return GetForegroundWindow(); }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc proc, uint pid, uint tid, uint flags);
+    delegate void WinEventProc(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint tid, uint time);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    WinEventProc fgProc;                                     // gardé en champ : sinon le ramasse-miettes libère le délégué et le hook plante
+    readonly System.Windows.Forms.Timer frontTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+    public int FrontFixes;                                   // nombre de remises devant (test --fronttest)
+    // appli plein écran au premier plan (vidéo, jeu, diaporama) : on la laisse devant
+    static readonly HashSet<string> ShellPopups = new HashSet<string> { "Windows.UI.Core.CoreWindow", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland",
+        "Xaml_WindowedPopupClass", "XamlExplorerHostIslandWindow", "#32768", "ForegroundStaging", "MultitaskingViewFrame", "TaskListThumbnailWnd" };
+    static bool OtherWantsFront(IntPtr fg) {
+        if (fg == IntPtr.Zero) return false;
+        var cn = new StringBuilder(64); GetClassName(fg, cn, 64);
+        string c = cn.ToString();
+        if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") return false;   // bureau, barre des tâches
+        if (ShellPopups.Contains(c)) return true;                // menu Démarrer, recherche, calendrier, centre de notifications, menus : on les laisse devant
+        RECT r; if (!GetWindowRect(fg, out r)) return false;
+        var b = Screen.FromHandle(fg).Bounds;
+        return r.L <= b.Left && r.T <= b.Top && r.R >= b.Right && r.B >= b.Bottom;
+    }
+    // a au-dessus de b dans l ordre d empilement ? (test)
+    public static bool IsAbove(IntPtr a, IntPtr b) {
+        for (IntPtr p = GetWindow(b, 3); p != IntPtr.Zero; p = GetWindow(p, 3)) if (p == a) return true;
+        return false;
+    }
+    // remet le chat au sommet des fenêtres « toujours devant », sans l activer, seulement si une fenêtre étrangère visible est au-dessus
+    public void KeepFront() {
+        if (OtherWantsFront(GetForegroundWindow())) return;
+        if (TopMost) KeepFront(this);
+        if (Panel != null && Panel.Pinned) KeepFront(Panel);              // discussion épinglée : même problème
+    }
+    void KeepFront(Form f) {
+        if (!f.Visible || !f.IsHandleCreated) return;
+        for (IntPtr p = GetWindow(f.Handle, 3); p != IntPtr.Zero; p = GetWindow(p, 3)) {          // GW_HWNDPREV : fenêtres au-dessus de nous
+            if ((GetWindowLong(p, -20) & 0x8) == 0) break;                                       // plus de WS_EX_TOPMOST au-dessus : rien à faire
+            if (!IsWindowVisible(p) || Control.FromHandle(p) != null) continue;                   // invisibles et nos propres fenêtres ne comptent pas
+            SetWindowPos(f.Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // HWND_TOPMOST, NOSIZE | NOMOVE | NOACTIVATE
+            FrontFixes++;
+            return;
+        }
+    }
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
@@ -545,6 +671,7 @@ class Companion : Form {
     Pose cur = SIT.Clone(), goal = SIT;
     readonly float[] tang = new float[9];
 
+    public static bool Live;   // vrai seulement pour l instance normale (pas les tests en ligne de commande)
     public Companion(bool openSettings) {
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -591,6 +718,7 @@ class Companion : Form {
         tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) TogglePanel(); };
         tray.BalloonTipClicked += (s, e) => { ShowPanel(); if (!string.IsNullOrEmpty(toastKey)) Panel.Post("openconv\n" + toastKey); };   // notification → la bonne conversation
         ExportAvatar();
+        if (Live) ThreadPool.QueueUserWorkItem(_ => Setup.RefreshIcon());   // icône changée : menu Démarrer et cache d icônes à jour
 
         AllowDrop = true;
         DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -605,6 +733,9 @@ class Companion : Form {
         timer.Tick += (s, e) => { Tick(); if (Visible && (Asleep ? ++slowTick % 3 == 0 : !Calm || ++slowTick % 2 == 0)) Draw(); };   // endormi 10 images/s, assis immobile 15, sinon 30
         VisibleChanged += (s, e) => ForceRedraw();                         // réaffiché : on renvoie l image même si elle n a pas changé
         timer.Start();
+        fgProc = (hk, ev2, h, o, c, tid, tm) => { try { BeginInvoke((Action)KeepFront); } catch { } };
+        SetWinEventHook(3, 3, IntPtr.Zero, fgProc, 0, 0, 0);     // EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT : à chaque fenêtre activée
+        frontTimer.Tick += (s2, e2) => KeepFront(); frontTimer.Start();   // filet : fenêtres « devant » qui s affichent sans s activer
 
         var ev = new EventWaitHandle(false, EventResetMode.AutoReset, "ClaudeCompanion_Open");
         new Thread(() => { while (true) { ev.WaitOne(); try { BeginInvoke((Action)ShowSettings); } catch { } } }) { IsBackground = true }.Start();
@@ -789,6 +920,38 @@ class Companion : Form {
                 using (var b = RenderSmall(p, 1, 0, true)) g.DrawImage(b, (i % 4) * W, (i / 4) * H);
             }
             sheet.Save(path, ImageFormat.Png);
+        }
+    }
+
+    // Icônes et logo tirés du VRAI sprite (Bébène assis, de face) : le dessin de l app et les icônes restent identiques.
+    // Sortie dans <dir> : sprite-natif.png (1 pixel = 1 pixel du dessin), icone-bebene.png (buste, 1024 px), logo-bebene.png (chat entier, 1024 px)
+    public void IconSheet(string dir) {
+        tray.Visible = false; act = "sit"; actDur = 2f; actT = 0; petT = 0; t = 0.3f; peekT = 0;
+        for (int k = 0; k < tang.Length; k++) tang[k] = SIT.ta + SIT.tc * k;
+        Directory.CreateDirectory(dir);
+        using (var b = RenderSmall(SIT.Clone(), 1, 0, false))
+        using (var nat = new Bitmap(b.Width / Px, b.Height / Px, PixelFormat.Format32bppArgb)) {
+            for (int y = 0; y < nat.Height; y++) for (int x = 0; x < nat.Width; x++) nat.SetPixel(x, y, b.GetPixel(x * Px + Px / 2, y * Px + Px / 2));
+            nat.Save(Path.Combine(dir, "sprite-natif.png"), ImageFormat.Png);
+            int x0 = nat.Width, y0 = nat.Height, x1 = -1, y1 = -1;
+            for (int y = 0; y < nat.Height; y++) for (int x = 0; x < nat.Width; x++) if (nat.GetPixel(x, y).A > 0) { x0 = Math.Min(x0, x); y0 = Math.Min(y0, y); x1 = Math.Max(x1, x); y1 = Math.Max(y1, y); }
+            File.WriteAllText(Path.Combine(dir, "bbox.txt"), x0 + " " + y0 + " " + x1 + " " + y1 + " / " + nat.Width + "x" + nat.Height);
+            var env = Environment.GetEnvironmentVariable("BEBENE_BUSTE");   // « x y côté » pour régler le cadrage du buste
+            var bs = (env ?? "").Split(' ');
+            Rectangle bust = bs.Length == 3 ? new Rectangle(int.Parse(bs[0]), int.Parse(bs[1]), int.Parse(bs[2]), int.Parse(bs[2])) : Rectangle.Empty;
+            int side = Math.Max(x1 - x0 + 1, y1 - y0 + 1) + 2;
+            Rectangle whole = new Rectangle((x0 + x1 + 1) / 2 - side / 2, (y0 + y1 + 1) / 2 - side / 2, side, side);
+            Action<Rectangle, string> save = (r, name) => {
+                using (var o = new Bitmap(1024, 1024, PixelFormat.Format32bppArgb))
+                using (var g = Graphics.FromImage(o)) {
+                    g.Clear(Color.Transparent); g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
+                    float s = 1024f / r.Width; int sz = (int)Math.Floor(s) * r.Width, off = (1024 - sz) / 2;   // multiple entier : pixels nets
+                    g.DrawImage(nat, new Rectangle(off, off, sz, sz), r, GraphicsUnit.Pixel);
+                    o.Save(Path.Combine(dir, name), ImageFormat.Png);
+                }
+            };
+            save(whole, "logo-bebene.png");
+            if (!bust.IsEmpty) save(bust, "icone-bebene.png");
         }
     }
 
@@ -1488,7 +1651,7 @@ class Companion : Form {
         var d = new Dictionary<string, object> {
             { "name", Settings.Name }, { "model", Settings.Str("Model", "") }, { "effort", Settings.Str("Effort", "medium") }, { "scale", scalePct }, { "activity", Settings.Int("Activity", 50) },
             { "showCat", Settings.Bool("ShowCat", true) }, { "topMost", TopMost }, { "autoStart", Settings.AutoStart },
-            { "prompt", Settings.Str("Prompt", "") }, { "hotkey1", Settings.Str("Hotkey1", HotkeyDefaults[0]) }, { "dailyBrief", Settings.Bool("DailyBrief", true) }, { "notifs", NotifPrefs() }, { "hotkeyOk", HotkeyOk }, { "stream", Settings.Bool("Stream", true) }, { "light", Settings.Bool("Light", false) }, { "autoModel", Settings.Bool("AutoModel", true) },{ "caveman", Settings.Bool("Caveman", true) }, { "chrome", Settings.Bool("Chrome", true) }, { "postits", Settings.Bool("PostIts", true) }, { "prepare", Settings.Bool("Prepare", true) }, { "autoAllow", Settings.Str("AutoAllow", "") }, { "remindExam", Settings.Bool("RemindExam", true) }, { "remindRdv", Settings.Bool("RemindRdv", true) }, { "remindWhen", Settings.Str("RemindWhen", "both") }, { "features", Features() }, { "manual", Manual.Raw() }, { "hidden", new List<string>(Manual.Hidden()) }, { "calendars", Calendars.Config() }, { "locFilter", Settings.Str("LocFilter", "") }, { "gmailUser", Mailbox.GmailUser }, { "gmailSet", Mailbox.GmailReady }, { "outlookOn", Mailbox.OutlookOn }, { "mailStatus", Mailbox.Status }, { "mailRunning", Mailbox.Running },{ "workDir", Panel.WorkDir }, { "hasSession", SessionId.Length > 0 },
+            { "prompt", Settings.Str("Prompt", "") }, { "hotkey1", Settings.Str("Hotkey1", HotkeyDefaults[0]) }, { "dailyBrief", Settings.Bool("DailyBrief", true) }, { "notifs", NotifPrefs() }, { "hotkeyOk", HotkeyOk }, { "stream", Settings.Bool("Stream", true) }, { "light", Settings.Bool("Light", false) }, { "autoModel", Settings.Bool("AutoModel", true) },{ "caveman", Settings.Bool("Caveman", true) }, { "agents", Settings.Bool("Agents", true) }, { "chrome", Settings.Bool("Chrome", true) }, { "postits", Settings.Bool("PostIts", true) }, { "prepare", Settings.Bool("Prepare", true) }, { "autoAllow", Settings.Str("AutoAllow", "") }, { "remindExam", Settings.Bool("RemindExam", true) }, { "remindRdv", Settings.Bool("RemindRdv", true) }, { "remindWhen", Settings.Str("RemindWhen", "both") }, { "features", Features() }, { "manual", Manual.Raw() }, { "hidden", new List<string>(Manual.Hidden()) }, { "calendars", Calendars.Config() }, { "locFilter", Settings.Str("LocFilter", "") }, { "gmailUser", Mailbox.GmailUser }, { "gmailSet", Mailbox.GmailReady }, { "outlookOn", Mailbox.OutlookOn }, { "mailStatus", Mailbox.Status }, { "mailRunning", Mailbox.Running },{ "workDir", Panel.WorkDir }, { "hasSession", SessionId.Length > 0 },
             { "version", Program.Version }
         };
         return new JavaScriptSerializer().Serialize(d);
@@ -1519,6 +1682,7 @@ class Companion : Form {
                 case "activity": Settings.Set("Activity", Math.Max(0, Math.Min(100, Convert.ToInt32(kv.Value)))); break;
                 case "topMost": TopMost = Convert.ToBoolean(kv.Value); Settings.Set("TopMost", TopMost); break;
                 case "caveman": Settings.Set("Caveman", Convert.ToBoolean(kv.Value)); break;
+                case "agents": Settings.Set("Agents", Convert.ToBoolean(kv.Value)); break;
                 case "stream": Settings.Set("Stream", Convert.ToBoolean(kv.Value)); break;
                 case "autoModel": Settings.Set("AutoModel", Convert.ToBoolean(kv.Value)); break;
                 case "light": Settings.Set("Light", Convert.ToBoolean(kv.Value)); Panel.PostTheme(); break;

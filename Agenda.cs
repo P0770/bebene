@@ -273,9 +273,14 @@ abstract class Layered : Form {
     public void ShowAt(Point p) { Place(p, true); }
     // redraw = false : simple déplacement (le contenu déjà dessiné suit la fenêtre), beaucoup plus léger
     public void Place(Point p, bool redraw) {
+        bool wasHidden = !Visible;
         if (redraw || !drawn) { Redraw(p); drawn = true; } else if (Location != p) Location = p;
-        if (!Visible) ShowWindow(Handle, 4); // SW_SHOWNOACTIVATE
+        if (wasHidden) ShowWindow(Handle, 4); // SW_SHOWNOACTIVATE
+        // Windows perd parfois le rang « premier plan » malgré WS_EX_TOPMOST (volets retrouvés sous PdfCraft, le terminal…) :
+        // on le réimpose à chaque affichage ou redessin (pas aux simples déplacements)
+        if (wasHidden || redraw) SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // HWND_TOPMOST, NOSIZE | NOMOVE | NOACTIVATE
     }
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     bool drawn;
     public void Redraw() { Redraw(Location); }
     public Bitmap Snapshot() {   // pour les tests : rendu dans une image

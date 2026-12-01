@@ -143,6 +143,20 @@ kbd { font: 11px "Segoe UI", sans-serif; background: var(--raised); border-radiu
 .approve:not(.done) .ab button { padding: 6px 11px; }
 .approve .ab .sp { flex: 1; }
 .approve .ab .no { background: transparent; color: var(--muted); }
+/* écriture accompagnée : cartes « mode accompagnement » et « plan prêt » ; le bloc technique seance-bebene reste caché */
+.md pre:has(code.language-seance-bebene) { display: none; }
+html[data-os="mac"] #acc { display: none; }
+.accopt, .accres { cursor: pointer; border-radius: 10px; padding: 6px; margin-left: -6px; transition: background .15s; }
+.accopt:hover, .accres:hover { background: rgba(var(--ov),.06); }
+.accf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0 4px; }
+.accf label { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 10px; border: 1.5px solid rgba(var(--ov),.1); background: rgba(var(--ov),.04); font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color .12s, background .12s; }
+.accf label .fi { font-size: 18px; line-height: 1; }
+.accf label:hover { border-color: rgba(235,154,120,.45); }
+.accf label:has(input:checked) { border-color: var(--accent); background: rgba(235,154,120,.14); color: var(--accent-2); }
+.accf input { position: absolute; opacity: 0; pointer-events: none; }
+.accstep { font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-top: 10px; }
+@media (max-width: 380px) { .accf { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.accl:empty { display: none; }
 .approve .ab .no:hover { color: var(--text); border-color: rgba(var(--ov),.2); }
 .approve.done { display: flex; gap: 8px; align-items: baseline; padding: 6px 11px; font-size: 12.5px; background: rgba(var(--ov),.03); border-color: rgba(var(--ov),.08); animation: none; }
 .approve.done .dl { flex: none; font-weight: 600; }
@@ -577,9 +591,6 @@ input.ren, input.gren { flex: 1; min-width: 0; font: inherit; font-size: 13px; f
 #ddP.open .ddmenu.pal { transform: none; }
 #ddP .ddmenu.pal { background: linear-gradient(170deg, rgba(34,27,30,.995), rgba(22,20,25,.995)); }
 html.light #ddP .ddmenu.pal { background: linear-gradient(170deg, rgba(255,251,248,.997), rgba(246,241,237,.997)); }
-.ptile.kb { outline: 2px solid hsla(var(--h), 70%, 65%, .9); outline-offset: 1px; }
-.ptile.none.kb { outline-color: rgba(235,154,120,.8); }
-.ptile[hidden] { display: none; }
 .psearch { display: flex; align-items: center; gap: 9px; padding: 12px 14px; border-bottom: 1px solid rgba(var(--ov),.07); color: var(--muted); }
 .psearch input { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--text); background: none; border: 0; outline: none; user-select: text; }
 .psearch input::-webkit-search-cancel-button { display: none; }
@@ -587,21 +598,6 @@ html.light #ddP .ddmenu.pal { background: linear-gradient(170deg, rgba(255,251,2
 .psec { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: #77727d; padding: 10px 4px 6px; }
 .pbody .mnewp { margin-bottom: 6px; }
 #pNewBox[hidden] { display: none; }
-.ptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; max-height: 172px; overflow-y: auto; padding: 1px; }
-.pgrid { display: contents; }
-.ptile { --h: 20; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; text-align: left; font: inherit; color: var(--text); cursor: pointer;
-  padding: 9px 10px 8px; border-radius: 12px; border: 1px solid rgba(var(--ov),.07);
-  background: linear-gradient(160deg, hsla(var(--h), 60%, 60%, .13), hsla(var(--h), 60%, 50%, .03) 70%); transition: transform .14s, border-color .14s, background .14s; }
-.ptile:hover, .ptile.kb { transform: translateY(-1px); border-color: hsla(var(--h), 65%, 65%, .55); background: linear-gradient(160deg, hsla(var(--h), 60%, 60%, .22), hsla(var(--h), 60%, 50%, .06) 70%); }
-.ptile.on { border-color: hsla(var(--h), 70%, 65%, .8); box-shadow: 0 0 0 1px hsla(var(--h), 70%, 65%, .35) inset, 0 6px 18px hsla(var(--h), 60%, 40%, .25); }
-.ptile .pi { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; margin-bottom: 4px;
-  background: linear-gradient(140deg, hsl(var(--h) 62% 62%), hsl(var(--h) 55% 46%)); box-shadow: 0 3px 10px hsla(var(--h), 60%, 45%, .4); }
-.ptile .pn { font-size: 12.5px; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ptile small { font-size: 11px; color: var(--muted); }
-.ptile .pst { position: absolute; top: 7px; right: 8px; font-size: 11px; }
-.ptile.arch { opacity: .6; } .ptile.arch .pi { filter: grayscale(.7); }
-.ptile.none { background: rgba(var(--ov),.035); } .ptile.none .pi { background: rgba(var(--ov),.1); color: var(--muted); box-shadow: none; }
-.ptile.none:hover, .ptile.none.kb, .ptile.none.on { border-color: rgba(235,154,120,.45); background: rgba(var(--ov),.06); }
 .pbody .mitem.kb { background: rgba(235,154,120,.14); box-shadow: inset 2px 0 0 var(--accent); }
 .mitem.start { color: var(--accent-2); font-weight: 600; }
 .mitem.start .ic { font-size: 15px; }
@@ -610,7 +606,6 @@ html.light #ddP .ddmenu.pal { background: linear-gradient(170deg, rgba(255,251,2
 .plink:hover { color: var(--text); background: rgba(var(--ov),.06); }
 .pkeys { margin-left: auto; display: flex; gap: 3px; opacity: .6; }
 .pkeys kbd { font-size: 10px; }
-html.light .ptile .pn { color: var(--text); }
 html.light .psec { color: #8a8290; }
 /* ---- glisser-déposer des conversations ---- */
 .mitem.conv { position: relative; }
@@ -629,13 +624,55 @@ body.dragging .mitem .rn, body.dragging .mitem .del, body.dragging .mgrp .rn, bo
 .dz { margin: 4px 0 6px; padding: 9px 10px; border: 1.5px dashed rgba(235,154,120,.35); border-radius: 12px; font-size: 12px; color: var(--muted); text-align: center; transition: background .12s, border-color .12s, color .12s; }
 .mgrp.dov, .dz.dov, .mgrp.loose.dov { background: rgba(235,154,120,.16) !important; color: var(--accent-2); box-shadow: inset 0 0 0 1.5px rgba(235,154,120,.65); }
 body.dragging .mgrp.loose { padding: 8px; border-radius: 8px; }
-.ptile.dov { transform: translateY(-2px) scale(1.03); border-color: hsla(var(--h), 70%, 65%, .95); }
-.ptile.none.dov { border-color: rgba(235,154,120,.8); }
-.ptile.spring::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 2px; border-radius: 2px; background: hsl(var(--h) 70% 65%); transform-origin: left; animation: spring .6s linear forwards; }
-.ptile.none.spring::after { background: var(--accent-2); }
 @keyframes spring { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.ptile.view:not(.on) { border-style: dashed; border-color: hsla(var(--h), 70%, 65%, .7); }
-.ptile.none.view:not(.on) { border-color: rgba(235,154,120,.6); }
+/* ---- palette : liste des projets (gauche) + conversations (droite) ---- */
+.pbody.pcols { position: relative; display: grid; grid-template-columns: minmax(150px, 40%) 1fr; padding: 0; overflow: hidden; height: min(480px, calc(100vh - 200px)); }
+.pleft, .pright { min-height: 0; overflow-y: auto; padding: 4px 8px 8px 10px; }
+.pleft { border-right: 1px solid rgba(var(--ov),.07); }
+@media (max-width: 470px) { .pbody.pcols { grid-template-columns: 1fr; height: auto; overflow-y: auto; } .pleft { border-right: 0; border-bottom: 1px solid rgba(var(--ov),.07); max-height: 210px; } .pright { overflow: visible; } }
+.padds { display: flex; gap: 2px; }
+.prow, .pfold { --h: 20; position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--text); user-select: none; }
+.prow:hover, .pfold:hover { background: rgba(var(--ov),.05); }
+.prow .pi { width: 19px; height: 19px; border-radius: 6px; flex: none; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; color: #fff;
+  background: linear-gradient(140deg, hsl(var(--h) 62% 62%), hsl(var(--h) 55% 46%)); box-shadow: 0 2px 6px hsla(var(--h), 60%, 45%, .35); }
+.prow .pi.emo { background: hsla(var(--h), 60%, 60%, .18); box-shadow: none; font-size: 12px; }
+.prow .pn, .pfold .pn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow small, .pfold small { font-size: 11px; color: var(--muted); flex: none; }
+.prow .pst { font-size: 10.5px; flex: none; }
+.prow .pmore, .pfold .pmore { flex: none; font: inherit; font-size: 13px; line-height: 1; color: var(--muted); background: none; border: 0; border-radius: 6px; padding: 2px 5px; cursor: pointer; opacity: 0; }
+.prow:hover .pmore, .pfold:hover .pmore, .prow.kb .pmore, .pfold.kb .pmore, .pmore.open { opacity: 1; }
+.pmore:hover { background: rgba(var(--ov),.1); color: var(--text); }
+.prow.on { background: hsla(var(--h), 60%, 60%, .16); box-shadow: inset 2px 0 0 hsl(var(--h) 65% 62%); }
+.prow.view:not(.on) { background: rgba(var(--ov),.06); box-shadow: inset 2px 0 0 hsla(var(--h), 65%, 62%, .5); }
+.prow.none .pi { background: rgba(var(--ov),.1); color: var(--muted); box-shadow: none; }
+.prow.none.on { background: rgba(235,154,120,.12); box-shadow: inset 2px 0 0 var(--accent); }
+.prow.arch { opacity: .55; } .prow.arch .pi { filter: grayscale(.7); }
+.prow.inf { padding-left: 20px; }
+.prow.kb, .pfold.kb { background: rgba(235,154,120,.14); box-shadow: inset 2px 0 0 var(--accent); }
+.prow[hidden] { display: none; }
+.pfold { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+.pfold .gch { width: 10px; flex: none; font-size: 10px; transition: transform .15s; }
+.pfold.open .gch { transform: rotate(90deg); }
+.plab { font-size: 10px; font-weight: 600; letter-spacing: .7px; text-transform: uppercase; color: #77727d; padding: 8px 6px 3px; }
+.prow input, .pfold input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--accent); background: var(--raised); color: var(--text); outline: none; }
+.prow.dbef { box-shadow: inset 0 2px 0 var(--accent); } .prow.daft { box-shadow: inset 0 -2px 0 var(--accent); }
+.prow.dov, .pfold.dov, .plab.dov { background: rgba(235,154,120,.16); box-shadow: inset 0 0 0 1.5px rgba(235,154,120,.65); }
+.prow.psrc, .pfold.psrc { opacity: .35; }
+.prow.spring::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 1px; height: 2px; border-radius: 2px; background: hsl(var(--h) 70% 65%); transform-origin: left; animation: spring .6s linear forwards; }
+.pmenu { position: absolute; z-index: 30; min-width: 200px; max-width: 260px; padding: 4px; border-radius: 11px; background: rgba(var(--pop),.99); border: 1px solid rgba(var(--ov),.13); box-shadow: 0 14px 34px rgba(0,0,0,.45); }
+.pmenu[hidden] { display: none; }
+.pmi { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; font: inherit; font-size: 12.5px; color: var(--text); background: none; border: 0; border-radius: 7px; padding: 6px 9px; cursor: pointer; }
+.pmi:hover, .pmi.kb { background: rgba(var(--ov),.08); }
+.pmi.danger { color: #e5736b; } .pmi.danger.arm { background: #d9534f; color: #fff; }
+.pmi .ic { width: 16px; text-align: center; flex: none; }
+.pmsep { height: 1px; margin: 4px 6px; background: rgba(var(--ov),.08); }
+.pmh { font-size: 10.5px; color: var(--muted); padding: 5px 9px 3px; }
+.psw { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 9px 6px; }
+.psw button { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; background: hsl(var(--h) 62% 58%); padding: 0; }
+.psw button.on { border-color: var(--text); }
+.pemo { display: flex; gap: 6px; padding: 2px 9px 6px; align-items: center; }
+.pemo input { width: 64px; font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(var(--ov),.15); background: var(--raised); color: var(--text); outline: none; }
+html.light .plab { color: #8a8290; }
 /* ---- réponse arrivée : détails du travail repliés en une ligne ---- */
 details.acts { margin-top: 8px; font-size: 12px; }
 details.acts > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; color: var(--muted); cursor: pointer; padding: 3px 10px; border-radius: 999px; background: rgba(var(--ov),.05); border: 1px solid rgba(var(--ov),.07); }
@@ -682,6 +719,9 @@ textarea#input { overflow-y: hidden; line-height: 1.5; min-height: 0; height: 31
     <button class="icon-btn" id="notes" title="Post-it" hidden>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6"/><path d="M8 9h8M8 13h4"/></svg><span class="nc" id="nc"></span>
     </button>
+    <button class="icon-btn" id="acc" title="Écriture accompagnée : tu rédiges toi-même, Bébène te guide passage par passage">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h7"/><path d="M15.5 4.5l4 4L10 18l-5 1 1-5z"/><path d="M18 2.5l.4 1.1 1.1.4-1.1.4-.4 1.1-.4-1.1-1.1-.4 1.1-.4z"/></svg>
+    </button>
     <button class="icon-btn" id="new" title="Nouvelle conversation">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
     </button>
@@ -717,19 +757,21 @@ textarea#input { overflow-y: hidden; line-height: 1.5; min-height: 0; height: 31
         <input id="mSearch" type="search" placeholder="Chercher un projet ou une conversation…" autocomplete="off">
         <kbd class="kk">Échap</kbd>
       </div>
-      <div class="pbody">
-        <div class="psec"><span>Projets</span><button class="mgadd" id="pNew" title="Créer un projet">＋ Nouveau</button></div>
-        <div class="mnewp" id="pNewBox" hidden><input id="mProjName" placeholder="Nom du nouveau projet…" maxlength="40"><button id="mProjAdd" title="Créer le projet">＋</button></div>
-        <div class="ptiles">
-          <button class="ptile none" id="mNoProj" title="Conversations sans projet"><span class="pi">∅</span><span class="pn">Sans projet</span><small id="noProjCnt"></small></button>
-          <div id="mProjects" class="pgrid"></div>
+      <div class="pbody pcols">
+        <div class="pleft">
+          <div class="psec"><span>Projets</span><span class="padds"><button class="mgadd" id="pNew" title="Créer un projet">＋ Projet</button><button class="mgadd" id="pNewFold" title="Créer un dossier pour ranger des projets">＋ Dossier</button></span></div>
+          <div class="mnewp" id="pNewBox" hidden><input id="mProjName" placeholder="Nom du nouveau projet…" maxlength="40"><button id="mProjAdd" title="Créer le projet">＋</button></div>
+          <div id="mProjects"></div>
         </div>
-        <div class="psec mhead"><span id="mConvTitle">Conversations récentes</span><button class="mgadd" id="mGroupAdd" title="Créer un sous-groupe pour ranger les conversations">＋ Groupe</button></div>
-        <div id="mConvs"></div>
+        <div class="pright">
+          <div class="psec mhead"><span id="mConvTitle">Conversations récentes</span><button class="mgadd" id="mGroupAdd" title="Créer un sous-groupe pour ranger les conversations">＋ Groupe</button></div>
+          <div id="mConvs"></div>
+        </div>
+        <div class="pmenu" id="pMenu" hidden></div>
       </div>
       <div class="pfoot">
         <button class="plink" id="mFolder" title="Travailler dans un autre dossier">📂 Autre dossier…</button>
-        <button class="plink" id="pArchived" title="Gérer les projets archivés dans les réglages" hidden></button>
+        <button class="plink" id="pArchived" title="Afficher ou cacher les projets archivés" hidden></button>
         <button class="plink" id="term" title="Continuer cette conversation dans le terminal">Terminal ›</button>
         <span class="pkeys"><kbd>↑↓</kbd> <kbd>↵</kbd></span>
       </div>
@@ -849,7 +891,58 @@ let conv = convs.find(c => c.id === store.get('cur', '')) || null;
 let flash = false, project = conv ? conv.project || '' : store.get('project', ''), projects = [];
 let DRAFT = (() => { try { const d = JSON.parse(store.get('draft', '') || '{}'); return { items: d.items || [], group: d.group || '' }; } catch { return { items: [], group: '' }; } })();
 let ARCH = new Set();                                                 // projets archivés (cachés de la palette, gérés dans les réglages)
-const hueOf = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };   // couleur stable par projet
+// organisation du menu des projets (projets/.organisation.json via C#, suit OneDrive) :
+// pins = épinglés (en tête), top = ordre de la liste ("p:nom" ou "f:dossier"), folders = {dossier: [projets]}, closed = dossiers repliés,
+// look = {projet: {h: teinte, i: emoji}}. Chaque projet est à UN seul endroit : pins, top ou un dossier.
+let ORG = { pins: [], top: [], folders: {}, closed: [], look: {} }, showArch = false;
+const hueOf = s => { const l = ORG.look[s]; if (l && typeof l.h === 'number') return l.h; let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };   // couleur stable par projet (ou choisie)
+function orgNorm() {
+  const o = ORG, all = new Set(projects), seen = new Set();
+  const keep = p => all.has(p) && !seen.has(p) && seen.add(p);
+  o.pins = (o.pins || []).filter(keep);
+  o.folders = o.folders && typeof o.folders === 'object' ? o.folders : {};
+  const top = [], fseen = new Set();
+  (o.top || []).forEach(x => {
+    if (typeof x !== 'string') return;
+    if (x.startsWith('f:')) { const f = x.slice(2); if (o.folders[f] && !fseen.has(f)) { fseen.add(f); top.push(x); } }
+    else if (x.startsWith('p:') && keep(x.slice(2))) top.push(x);
+  });
+  Object.keys(o.folders).forEach(f => { if (!fseen.has(f)) { fseen.add(f); top.push('f:' + f); } });
+  Object.keys(o.folders).forEach(f => { o.folders[f] = (o.folders[f] || []).filter(keep); });
+  projects.filter(p => !seen.has(p)).sort().forEach(p => { seen.add(p); top.push('p:' + p); });   // nouveaux projets : à la fin
+  o.top = top;
+  o.closed = (o.closed || []).filter(f => o.folders[f]);
+  o.look = o.look && typeof o.look === 'object' ? o.look : {};
+  Object.keys(o.look).forEach(p => { if (!all.has(p)) delete o.look[p]; });
+}
+let orgSaved = 0;
+const dotHue = () => $('#projDot').style.setProperty('--h', hueOf(project));
+function saveOrg() { orgNorm(); orgSaved = Date.now(); post('projorg\n' + JSON.stringify(ORG)); }
+// retire un projet de l'endroit où il est ; le remet ensuite avec orgPut
+function orgTake(p) {
+  ORG.pins = ORG.pins.filter(x => x !== p); ORG.top = ORG.top.filter(x => x !== 'p:' + p);
+  Object.keys(ORG.folders).forEach(f => { ORG.folders[f] = ORG.folders[f].filter(x => x !== p); });
+}
+// where : 'pins' | 'top' | 'f:<dossier>' ; before : projet (ou 'f:<dossier>' dans top) devant lequel le placer, sinon à la fin
+function orgPut(p, where, before) {
+  orgTake(p);
+  const ins = (l, v, b) => { const i = b == null ? -1 : l.indexOf(b); if (i < 0) l.push(v); else l.splice(i, 0, v); };
+  if (where === 'pins') ins(ORG.pins, p, before);
+  else if (where.startsWith('f:') && ORG.folders[where.slice(2)]) ins(ORG.folders[where.slice(2)], p, before);
+  else ins(ORG.top, 'p:' + p, before == null ? null : before.startsWith('f:') ? before : 'p:' + before);
+  saveOrg(); renderMenuNow();
+}
+function orgWhere(p) {
+  if (ORG.pins.includes(p)) return 'pins';
+  const f = Object.keys(ORG.folders).find(k => ORG.folders[k].includes(p));
+  return f ? 'f:' + f : 'top';
+}
+function orgRenameProj(o, n) {
+  const r = x => x === o ? n : x;
+  ORG.pins = ORG.pins.map(r); ORG.top = ORG.top.map(x => x === 'p:' + o ? 'p:' + n : x);
+  Object.keys(ORG.folders).forEach(f => { ORG.folders[f] = ORG.folders[f].map(r); });
+  if (ORG.look[o]) { ORG.look[n] = ORG.look[o]; delete ORG.look[o]; }
+}
 let granted = new Set(conv && conv.granted ? conv.granted : []);   // actions autorisées pour la conversation en cours
 let lastCtx = 0, compacting = false, compactNote = null;
 let turn = null, quotaStop = null;   // tâche en cours : demande, fichiers modifiés, étapes (résumé si pause de quota)              // compactage (déclaré avant le premier refresh())
@@ -1348,6 +1441,7 @@ function submit(text, allowed, silent, noDraft) {
   cur = el('msg bot', '<div class="typing"><span></span><span></span><span></span></div>');
   busy = true; gotResult = false; denials = []; pendingAsk = null; pendingReady = null; pendingHand = null; pgStart(cur); refresh(); scroll();
   if (conv) conv.attn = '';
+  if (accPlan.has(rkey)) speed('sonnet', 'medium');                   // plan d écriture accompagnée (et ses retouches) : Sonnet, rapide
   post('send\n' + rkey + '\n' + (auto.checked || autoAll ? 1 : 0) + '\n' + sid + '\n' + (allowed || [...granted].join(',')) + '\n' + (flash ? 1 : 0) + '\n' + project + '\n' + text);
   renderMenu();
 }
@@ -1492,6 +1586,7 @@ function tidyAll() {
   log.querySelectorAll('.msg.bot').forEach(m => { if (m !== cur) tidyTurn(m); });
   log.querySelectorAll('.pgo').forEach(m => { if (m !== cur) { m.classList.remove('pgo'); m.querySelectorAll(':scope > .pgb').forEach(x => x.remove()); } });   // barre de progression enregistrée en cours de route
   log.querySelectorAll('.note.heavy, .note.resume').forEach(n => n.remove());   // alerte « conversation lourde », « Reprendre » : son bouton ne survit pas au rechargement
+  log.querySelectorAll('.acccard:not(.done), .accplan:not(.done)').forEach(n => n.remove());   // cartes d accompagnement sans réponse : bouton ✍️ pour recommencer
 }
 function finish(code, err) {
   if (live) liveEnd(liveCut(liveText));                               // arrêté en pleine écriture : on garde ce qui est arrivé
@@ -1523,8 +1618,70 @@ function finish(code, err) {
     scroll();
   }
   if (code === '0' && !compacting && !flash && lastCtx > HEAVY_CTX) heavyNote();
+  accAfter(code, lastTxt);
   if (conv && inBg) { conv.attn = kind; persist(); }                  // pastille dans l'historique jusqu'à ce qu'on la rouvre (après save : la conversation existe)
   if (code !== '-1') post('notify\n' + kind + '\n' + (inBg ? 0 : 1) + '\n' + rkey + '\n' + (flash ? 'Flash' : conv && conv.title ? conv.title : 'Nouvelle conversation'));
+}
+
+// ---- Écriture accompagnée : plan → A « Bébène écrit tout » ou B « je rédige » (squelette avec repères ✍, puis volet accomp.html) ----
+const ACC_FMT = { word: 'Word', tex: 'LaTeX', ppt: 'PowerPoint', mail: 'Mail' };
+const ACC_ICO = { word: '📄', tex: '∑', ppt: '📊', mail: '✉️' };
+// modèle et effort choisis par Bébène pour le PROCHAIN message de cette conversation (étapes connues : plan, fichier…), pour aller plus vite
+const speed = (m, e) => post('modelhint\n' + rkey + '\n' + m + '\n' + e);
+const ACC_DOC = { word: 'un document Word', tex: 'un document LaTeX', ppt: 'une présentation PowerPoint', mail: 'un brouillon de mail dans Outlook' };
+const accPlan = new Set(), accSkel = new Set();                     // conversations (clé) qui attendent : le plan / le squelette
+function accStart() {
+  if (flash) { el('note', 'Le mode accompagnement ne marche pas en Flash : ouvre une conversation normale.'); scroll(); return; }
+  log.querySelectorAll('.acccard:not(.done)').forEach(c => c.remove());
+  const fm = store.get('accFmt', 'word');
+  const card = el('approve acccard', '<div class="ah">✍️ Écriture accompagnée</div><div class="accl"></div>'
+    + '<div class="accstep">Format du fichier</div>'
+    + '<div class="accf">' + Object.keys(ACC_FMT).map(k => `<label title="${esc(ACC_DOC[k])}"><input type="radio" name="accf0" value="${k}" ${k === fm ? 'checked' : ''}><span class="fi">${ACC_ICO[k]}</span>${ACC_FMT[k]}</label>`).join('') + '</div>'
+    + '<div class="pi accres" data-new="1"><span class="pk">📝</span><div class="pt"><b>Nouveau document à partir de cette conversation</b><span>Bébène propose un plan adapté au format, tu le modifies si besoin, puis tu choisis qui rédige.</span></div></div>'
+    + '<div class="ab"><button class="no">Annuler</button></div>');
+  card.querySelector('.no').onclick = () => card.remove();
+  card.querySelector('[data-new]').onclick = () => {
+    if (busy || compacting) return;
+    const f = card.querySelector('input[name=accf0]:checked').value; store.set('accFmt', f);
+    permDone(card, '✍️ Écriture accompagnée : plan demandé · ' + ACC_FMT[f], '');
+    accPlan.add(rkey);
+    speed('sonnet', 'medium');                                         // plan : Sonnet suffit, bien plus rapide
+    submit("✍️ Mode accompagnement : propose le plan du document à rédiger, sous forme de " + ACC_DOC[f] + ", à partir de ce qu'on a discuté. Sections, puis idées numérotées (1.1, 1.2…) : une phrase par idée et 3 à 6 mots-clés. Ne crée aucun fichier pour l'instant : je validerai ou je te demanderai des changements.");
+  };
+  post('accomplist'); scroll();
+}
+function accList(l) {                                                // séances pas finies : un clic rouvre le volet là où on s'était arrêté
+  const box = log.querySelector('.acccard:not(.done) .accl'); if (!box) return;
+  box.innerHTML = l.slice(0, 4).map(s => `<div class="pi accres" data-id="${esc(s.id)}"><span class="pk">↻</span><div class="pt"><b>Reprendre « ${esc(s.titre)} »</b><span>${s.total - s.reste} / ${s.total} passages rédigés · ${esc(s.chemin ? s.chemin.split(/[\\/]/).pop() : 'mail')}</span></div></div>`).join('');
+  box.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { permDone(b.closest('.approve'), '↻ Séance reprise', ''); post('accompopen\n' + b.dataset.id); });
+}
+function accChoice() {                                               // après chaque réponse au plan : la carte revient (le plan a pu changer)
+  log.querySelectorAll('.accplan:not(.done)').forEach(c => c.remove());
+  const fm = store.get('accFmt', 'word'), key = rkey;
+  const card = el('approve accplan', '<div class="ah">Le plan te va ? Écris tes changements, ou continue :</div>'
+    + '<div class="accstep">1 · Format du fichier</div>'
+    + '<div class="accf">' + Object.keys(ACC_FMT).map(k => `<label title="${esc(ACC_DOC[k])}"><input type="radio" name="accf" value="${k}" ${k === fm ? 'checked' : ''}><span class="fi">${ACC_ICO[k]}</span>${ACC_FMT[k]}</label>`).join('') + '</div>'
+    + '<div class="accstep">2 · Qui rédige ?</div>'
+    + '<div class="pi accopt" data-o="A"><span class="pk">🤖</span><div class="pt"><b>Bébène écrit tout</b><span>Il rédige le document complet selon le plan.</span></div></div>'
+    + '<div class="pi accopt" data-o="B"><span class="pk">✍️</span><div class="pt"><b>Je rédige, Bébène m’accompagne</b><span>Il prépare tout sauf le contenu important ; tu écris chaque passage à ta manière, dans un volet à côté du document.</span></div></div>');
+  card.querySelectorAll('.accopt').forEach(o => o.onclick = () => {
+    if (busy || compacting || key !== rkey) return;
+    const f = card.querySelector('input[name=accf]:checked').value; store.set('accFmt', f); accPlan.delete(key);
+    if (o.dataset.o === 'A') { permDone(card, '🤖 Bébène écrit tout · ' + ACC_FMT[f], ''); speed('sonnet', 'medium'); submit('Rédige maintenant le document complet selon ce plan, sous forme de ' + ACC_DOC[f] + '.'); }
+    else { permDone(card, '✍️ Je rédige, Bébène m’accompagne · ' + ACC_FMT[f], ''); accSkel.add(key); post('accompconsigne\n' + f); }
+  });
+  scroll();
+}
+function accKo(why) {                                               // squelette sans séance valable : on peut redemander
+  const n = el('note', '✍️ Le volet n’a pas pu s’ouvrir (' + esc(why) + '). <button class="rsm">Redemander</button>');
+  n.querySelector('button').onclick = () => { if (busy || compacting) return; n.remove(); accSkel.add(rkey); post('accompconsigne\n' + store.get('accFmt', 'word')); };
+  scroll();
+}
+function accAfter(code, txt) {                                       // appelé par finish()
+  if (code !== '0') return;                                          // aussi en fond : squelette fini pendant qu on regarde une autre conversation → volet ouvert quand même
+  if (accSkel.has(rkey) && /```seance-bebene/.test(txt)) { accSkel.delete(rkey); post('accompseance\n' + rkey + '\n' + txt); }
+  else if (accSkel.has(rkey)) { accSkel.delete(rkey); accKo('pas de plan de séance dans la réponse'); }   // Claude a oublié le bloc : sinon rien ne se passait
+  else if (accPlan.has(rkey)) accChoice();
 }
 
 // opts : { flash, project } ; ouvre une conversation vide
@@ -1633,19 +1790,39 @@ function renderMenuNow() {
   // les tâches en cours ou qui t'attendent apparaissent toujours, quel que soit le projet
   const scope = menuScope(), mine = convs.filter(c => (c.project || '') === scope || stOf(c));
   $('#ddProj').classList.toggle('attn', convs.some(c => c !== conv && stOf(c)));   // une tâche en fond travaille ou t'attend
-  // tuiles des projets : archivés cachés (sauf celui en cours) ; en recherche, tous ceux dont le nom correspond (archivés compris)
+  // liste des projets : Sans projet, épinglés, puis l'ordre choisi (projets et dossiers repliables). Archivés cachés (sauf celui en
+  // cours ou si « 🗄 archivés » est activé) ; en recherche, tous ceux dont le nom correspond (archivés compris), dossiers ouverts.
+  orgNorm();
   const pq = fold($('#mSearch').value.trim()), cnt = p => convs.filter(c => (c.project || '') === p).length;
-  const tiles = projects.filter(p => pq ? fold(p).includes(pq) : !ARCH.has(p) || p === project);
+  const vis = p => pq ? fold(p).includes(pq) : showArch || !ARCH.has(p) || p === project;
   const pst = p => convs.some(c => (c.project || '') === p && stOf(c) === '⏳') ? '⏳' : convs.some(c => (c.project || '') === p && c !== conv && stOf(c)) ? '●' : '';
-  setHTML($('#mProjects'), tiles.map(p => '<button class="ptile' + (p === project && !flash ? ' on' : '') + (palScope === p ? ' view' : '') + (ARCH.has(p) ? ' arch' : '') + '" data-p="' + esc(p) + '" style="--h:' + hueOf(p) + '" title="' + esc(p) + (ARCH.has(p) ? ' (archivé)' : '') + '">'
-    + '<span class="pi">' + esc(p.charAt(0).toUpperCase()) + '</span><span class="pn">' + esc(p) + '</span>'
-    + '<small>' + (ARCH.has(p) ? '🗄 archivé · ' : '') + (n => n ? n + ' conv.' : 'vide')(cnt(p)) + '</small>'
-    + (pst(p) ? '<span class="pst">' + pst(p) + '</span>' : '') + '</button>').join(''));
-  $('#mNoProj').hidden = !!pq && !fold('sans projet aucun').includes(pq);
-  $('#mNoProj').classList.toggle('on', !project && !flash);
-  $('#mNoProj').classList.toggle('view', palScope === '');
-  $('#noProjCnt').textContent = (n => n ? n + ' conv.' : '')(cnt(''));
-  const na = ARCH.size; $('#pArchived').hidden = !na; $('#pArchived').textContent = '🗄 ' + na + ' archivé' + (na > 1 ? 's' : '');
+  const ico = p => { const l = ORG.look[p]; return l && l.i ? '<span class="pi emo">' + esc(l.i) + '</span>' : '<span class="pi">' + esc(p.charAt(0).toUpperCase()) + '</span>'; };
+  const row = (p, inf) => '<div class="prow' + (inf ? ' inf' : '') + (p === project && !flash ? ' on' : '') + (palScope === p ? ' view' : '') + (ARCH.has(p) ? ' arch' : '') + '" data-p="' + esc(p) + '" style="--h:' + hueOf(p) + '" title="' + esc(p) + (ARCH.has(p) ? ' (archivé)' : '') + '">'
+    + ico(p) + (pEdit && pEdit.k === 'p' && pEdit.name === p
+      ? '<input class="pren" value="' + esc(p) + '" maxlength="40">'
+      : '<span class="pn">' + esc(p) + '</span>' + (pst(p) ? '<span class="pst">' + pst(p) + '</span>' : '') + '<small>' + (ARCH.has(p) ? '🗄 ' : '') + (cnt(p) || '') + '</small>'
+        + '<button class="pmore" data-pm="1" title="Options du projet">⋯</button>')
+    + '</div>';
+  let ph = '<div class="prow none' + (!project && !flash ? ' on' : '') + (palScope === '' ? ' view' : '') + '" id="mNoProj" title="Conversations sans projet"' + (pq && !fold('sans projet aucun').includes(pq) ? ' hidden' : '') + '><span class="pi">∅</span><span class="pn">Sans projet</span><small id="noProjCnt">' + (cnt('') || '') + '</small></div>';
+  const pins = ORG.pins.filter(vis);
+  if (pins.length || (pdrag && pdrag.p)) ph += '<div class="plab" data-zone="pins">📌 Épinglés</div>' + pins.map(p => row(p)).join('');
+  if (pins.length || (pdrag && pdrag.p)) ph += '<div class="plab" data-zone="top">Projets</div>';
+  if (pEdit && pEdit.k === 'f' && pEdit.name === null) ph += '<div class="pfold open"><span class="gch">▸</span><input class="fren" placeholder="Nom du dossier…" maxlength="40"></div>';
+  ORG.top.forEach(x => {
+    if (x.startsWith('p:')) { if (vis(x.slice(2))) ph += row(x.slice(2)); return; }
+    const f = x.slice(2), kids = ORG.folders[f].filter(vis), open = pq ? kids.length > 0 : !ORG.closed.includes(f);
+    if (pq && !kids.length) return;
+    const n = ORG.folders[f].reduce((s, p) => s + cnt(p), 0), busyIn = ORG.folders[f].some(p => pst(p));
+    ph += '<div class="pfold' + (open ? ' open' : '') + '" data-f="' + esc(f) + '"><span class="gch">▸</span>'
+      + (pEdit && pEdit.k === 'f' && pEdit.name === f
+        ? '<input class="fren" value="' + esc(f) + '" maxlength="40">'
+        : '<span class="pn">📁 ' + esc(f) + '</span>' + (!open && busyIn ? '<span class="pst">●</span>' : '') + '<small>' + ORG.folders[f].length + '</small><button class="pmore" data-fm="1" title="Options du dossier">⋯</button>')
+      + '</div>';
+    if (open) ph += kids.length ? kids.map(p => row(p, true)).join('') : '<div class="mnone gin" data-fz="' + esc(f) + '">Vide : glisse un projet ici.</div>';
+  });
+  if (!projects.length && !pq) ph += '<div class="mnone">Pas encore de projet : ＋ Projet.</div>';
+  if (setHTML($('#mProjects'), ph)) { const i = $('#mProjects').querySelector('input'); if (i && document.activeElement !== i) { i.focus(); i.select(); } }
+  const na = ARCH.size; $('#pArchived').hidden = !na; $('#pArchived').textContent = (showArch ? '🗄 Cacher les archivés' : '🗄 ' + na + ' archivé' + (na > 1 ? 's' : ''));
   $('#mConvTitle').textContent = scope ? 'Conversations · ' + scope : 'Conversations sans projet';
   const item = (c, ing, snip) => '<div class="mitem conv' + (ing ? ' ing' : '') + (conv && c.id === conv.id ? ' on' : '') + '" data-c="' + c.id + '">'
     + (cEdit === c.id
@@ -1693,35 +1870,226 @@ function pickProject(p) {
   newChat({ project: p });
   $('#mSearch').value = ''; $('#ddP').classList.add('open'); renderMenuNow(); kbSel(null);
 }
-$('#mProjects').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) pickProject(b.dataset.p); });
+// ---- liste des projets : clic = passer dans le projet ; ⋯ ou clic droit = options ; glisser = réordonner / épingler / ranger ----
+let pEdit = null, pm = null, pdrag = null, pdragStart = null;   // saisie en cours ({k:'p'|'f', name}) ; menu d'options ouvert ; projet / dossier glissé
+const convBusy = c => (c === conv && busy) || !!(viewOf(c) && viewOf(c).busy);
+$('#mProjects').addEventListener('click', e => {
+  const t = e.target; if (t.closest('input')) return;
+  const r = t.closest('.prow, .pfold'); if (!r) return;
+  if (t.closest('[data-pm], [data-fm]')) { e.stopPropagation(); openPMenu(t.closest('.pmore'), r.dataset.p, r.dataset.f); return; }
+  if (r.id === 'mNoProj') { newChat({ project: '' }); return; }
+  if (r.dataset.f !== undefined) { const f = r.dataset.f; ORG.closed = ORG.closed.includes(f) ? ORG.closed.filter(x => x !== f) : ORG.closed.concat(f); saveOrg(); renderMenuNow(); return; }
+  if (r.dataset.p) pickProject(r.dataset.p);
+});
+$('#mProjects').addEventListener('dblclick', e => { const r = e.target.closest('.prow[data-p]'); if (r && !e.target.closest('input, button')) { pEdit = { k: 'p', name: r.dataset.p }; renderMenuNow(); } });
+$('#mProjects').addEventListener('contextmenu', e => {
+  const r = e.target.closest('.prow[data-p], .pfold[data-f]'); if (!r || e.target.closest('input')) return;
+  e.preventDefault(); e.stopPropagation(); openPMenu(r, r.dataset.p, r.dataset.f, e.clientX, e.clientY);
+});
 $('#pNew').onclick = () => { const b = $('#pNewBox'); b.hidden = !b.hidden; if (!b.hidden) $('#mProjName').focus(); };
-$('#pArchived').onclick = () => { closeMenu(); post('settings\nprojets'); };
-// ---- palette au clavier : Ctrl+K ouvre ; ↑↓ (ou ←→ dans les tuiles) choisit ; Entrée ouvre ; taper filtre ----
+$('#pNewFold').onclick = () => { pEdit = { k: 'f', name: null }; renderMenuNow(); };
+$('#pArchived').onclick = () => { showArch = !showArch; renderMenuNow(); };
+// saisie : renommer un projet (dossier et sessions déplacés par C#) ou un dossier ; nouveau dossier
+function commitPEdit(inp, cancel) {
+  if (!inp || !inp.isConnected || inp.__done) return; inp.__done = true;
+  const v = inp.value.trim().replace(/\s+/g, ' '), ed = pEdit; pEdit = null;
+  if (ed && !cancel && v) {
+    if (ed.k === 'p' && v !== ed.name) {
+      if (convs.some(c => (c.project || '') === ed.name && convBusy(c))) toast('Une tâche travaille dans « ' + esc(ed.name) + ' » : renomme-le quand elle a fini.', null, true);
+      else post('projrename\n' + ed.name + '\n' + v);
+    } else if (ed.k === 'f' && v !== ed.name) {
+      if (ORG.folders[v]) toast('Le dossier « ' + esc(v) + ' » existe déjà.', null, true);
+      else if (ed.name === null) { ORG.folders[v] = []; ORG.top.unshift('f:' + v); if (ed.with) return orgPut(ed.with, 'f:' + v); }
+      else {
+        ORG.folders[v] = ORG.folders[ed.name]; delete ORG.folders[ed.name];
+        ORG.top = ORG.top.map(x => x === 'f:' + ed.name ? 'f:' + v : x); ORG.closed = ORG.closed.map(x => x === ed.name ? v : x);
+      }
+      saveOrg();
+    }
+  }
+  renderMenuNow();
+}
+$('#mProjects').addEventListener('keydown', e => {
+  if (!e.target.matches('input')) return;
+  e.stopPropagation();
+  if (e.key === 'Enter') { e.preventDefault(); commitPEdit(e.target); }
+  if (e.key === 'Escape') { e.preventDefault(); commitPEdit(e.target, true); }
+});
+$('#mProjects').addEventListener('focusout', e => { if (e.target.matches('input')) setTimeout(() => commitPEdit(e.target), 0); });
+// ---- menu d'options (⋯ ou clic droit) ----
+const HUES = [0, 22, 40, 60, 95, 140, 170, 195, 215, 240, 265, 290, 320, 345];
+function openPMenu(anchor, p, f, x, y) {
+  pm = { p: p || null, f: f === undefined ? null : f, sub: null, arm: false, anchor, x, y };
+  document.querySelectorAll('.pmore.open').forEach(b => b.classList.remove('open'));
+  const b = anchor && anchor.classList ? (anchor.classList.contains('pmore') ? anchor : anchor.querySelector('.pmore')) : null; if (b) b.classList.add('open');
+  drawPMenu();
+}
+function closePMenu() { pm = null; $('#pMenu').hidden = true; document.querySelectorAll('.pmore.open').forEach(b => b.classList.remove('open')); }
+function drawPMenu() {
+  const m = $('#pMenu'); if (!pm) return closePMenu();
+  const it = (a, ic, label, cls) => '<button class="pmi' + (cls ? ' ' + cls : '') + '" data-a="' + a + '"><span class="ic">' + ic + '</span>' + label + '</button>';
+  let h = '';
+  if (pm.p) {
+    const p = pm.p, w = orgWhere(p), l = ORG.look[p] || {};
+    if (pm.sub === 'move') {
+      h = '<div class="pmh">Ranger « ' + esc(p) + ' » dans…</div>' + it('back', '‹', 'Retour')
+        + it('mv:', w === 'top' ? '✓' : '', 'Hors dossier') + Object.keys(ORG.folders).map(f => it('mv:' + esc(f), w === 'f:' + f ? '✓' : '📁', esc(f))).join('')
+        + '<div class="pmsep"></div>' + it('mvnew', '＋', 'Nouveau dossier…');
+    } else if (pm.sub === 'look') {
+      h = '<div class="pmh">Couleur</div><div class="psw">' + HUES.map(v => '<button data-a="hue:' + v + '" style="--h:' + v + '"' + (l.h === v ? ' class="on"' : '') + '></button>').join('') + '</div>'
+        + '<div class="pmh">Icône (emoji ou lettre)</div><div class="pemo"><input id="pEmo" maxlength="4" value="' + esc(l.i || '') + '" placeholder="' + esc(p.charAt(0).toUpperCase()) + '"><button class="pmi" data-a="emo" style="width:auto">OK</button></div>'
+        + it('lookreset', '↺', 'Couleur et icône par défaut') + it('back', '‹', 'Retour');
+    } else {
+      h = it('pin', '📌', w === 'pins' ? 'Retirer des épinglés' : 'Épingler en haut')
+        + it('ren', '✎', 'Renommer') + it('look', '🎨', 'Couleur et icône…') + it('move', '📁', 'Ranger dans un dossier…')
+        + it('open', '📂', 'Ouvrir le dossier') + '<div class="pmsep"></div>'
+        + it('arch', '🗄', ARCH.has(p) ? 'Remettre dans la liste' : 'Archiver')
+        + it('del', '🗑', pm.arm ? 'Sûr ? Tout part à la Corbeille' : 'Supprimer…', 'danger' + (pm.arm ? ' arm' : ''));
+    }
+  } else if (pm.f !== null) {
+    h = it('fren', '✎', 'Renommer le dossier') + it('fdel', '🗑', pm.arm ? 'Sûr ? (les projets restent)' : 'Supprimer le dossier', 'danger' + (pm.arm ? ' arm' : ''));
+  }
+  m.innerHTML = h; m.hidden = false;
+  const body = $('#pal .pbody').getBoundingClientRect(), ar = pm.anchor && pm.anchor.getBoundingClientRect ? pm.anchor.getBoundingClientRect() : null;
+  let left = pm.x != null ? pm.x - body.left : ar ? ar.right - body.left - m.offsetWidth : 8, top = pm.y != null ? pm.y - body.top : ar ? ar.bottom - body.top + 2 : 8;
+  left = Math.max(4, Math.min(left, body.width - m.offsetWidth - 4));
+  if (top + m.offsetHeight > body.height - 4) top = Math.max(4, (pm.y != null ? pm.y - body.top : ar ? ar.top - body.top : body.height) - m.offsetHeight - 2);
+  m.style.left = left + 'px'; m.style.top = top + 'px';
+  const i = m.querySelector('#pEmo'); if (i) { i.focus(); i.select(); i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') m.querySelector('[data-a=emo]').click(); if (e.key === 'Escape') closePMenu(); }; }
+}
+$('#pMenu').addEventListener('click', e => {
+  e.stopPropagation();
+  const b = e.target.closest('[data-a]'); if (!b || !pm) return;
+  const a = b.dataset.a, p = pm.p, f = pm.f;
+  const look = o => {
+    const l = Object.assign({}, ORG.look[p], o); Object.keys(l).forEach(k => { if (l[k] === undefined || l[k] === '') delete l[k]; });
+    if (Object.keys(l).length) ORG.look[p] = l; else delete ORG.look[p];
+    saveOrg(); renderMenuNow(); dotHue();
+  };
+  if (a === 'back') { pm.sub = null; pm.arm = false; return drawPMenu(); }
+  if (a === 'move' || a === 'look') { pm.sub = a; return drawPMenu(); }
+  if (a === 'pin') { closePMenu(); return orgWhere(p) === 'pins' ? orgPut(p, 'top', ORG.top[0] && ORG.top[0].startsWith('p:') ? ORG.top[0].slice(2) : ORG.top[0]) : orgPut(p, 'pins'); }
+  if (a === 'ren') { closePMenu(); pEdit = { k: 'p', name: p }; return renderMenuNow(); }
+  if (a === 'open') { closePMenu(); return post('projopen\n' + p); }
+  if (a === 'arch') {
+    closePMenu(); const on = !ARCH.has(p); if (on) ARCH.add(p); else ARCH.delete(p);
+    post('projarch\n' + p + '\n' + (on ? 1 : 0));
+    toast(on ? '🗄 « ' + esc(p) + ' » archivé : caché de la liste (🗄 en bas pour le revoir).' : '« ' + esc(p) + ' » est de retour dans la liste.');
+    return renderMenuNow();
+  }
+  if (a === 'del') {
+    if (!pm.arm) { pm.arm = true; drawPMenu(); const k = pm; setTimeout(() => { if (pm === k && pm.arm) { pm.arm = false; drawPMenu(); } }, 4000); return; }
+    if (convs.some(c => (c.project || '') === p && convBusy(c))) { closePMenu(); return toast('Une tâche travaille dans « ' + esc(p) + ' » : supprime-le quand elle a fini.', null, true); }
+    closePMenu(); return post('projdel\n' + p);
+  }
+  if (a.startsWith('mv:')) { closePMenu(); const t = a.slice(3); return orgPut(p, t ? 'f:' + t : 'top'); }
+  if (a === 'mvnew') { closePMenu(); pEdit = { k: 'f', name: null, with: p }; return renderMenuNow(); }
+  if (a.startsWith('hue:')) { look({ h: +a.slice(4) }); return drawPMenu(); }
+  if (a === 'emo') { const v = ($('#pEmo').value || '').trim(); look({ i: v ? [...v].slice(0, 2).join('') : undefined }); return closePMenu(); }
+  if (a === 'lookreset') { delete ORG.look[p]; saveOrg(); renderMenuNow(); dotHue(); return closePMenu(); }
+  if (a === 'fren') { closePMenu(); pEdit = { k: 'f', name: f }; return renderMenuNow(); }
+  if (a === 'fdel') {
+    if (!pm.arm) { pm.arm = true; return drawPMenu(); }
+    const kids = ORG.folders[f] || [], i = ORG.top.indexOf('f:' + f);
+    ORG.top.splice(i < 0 ? ORG.top.length : i, 1, ...kids.map(x => 'p:' + x)); delete ORG.folders[f];
+    closePMenu(); saveOrg(); return renderMenuNow();
+  }
+});
+document.addEventListener('click', e => { if (pm && !inside(e, '#pMenu')) closePMenu(); });
+document.addEventListener('keydown', e => { if (pm && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); closePMenu(); } }, true);
+// ---- glisser un projet (ou un dossier) : avant / après un autre, sur « Épinglés », dans un dossier ----
+function pTarget(x, y) {
+  const el = document.elementFromPoint(x, y); if (!el || !el.closest('#mProjects')) return null;
+  const isF = pdrag.f != null, lab = el.closest('.plab'), fz = el.closest('[data-fz]'), fo = el.closest('.pfold[data-f]'), r = el.closest('.prow[data-p]');
+  const unkey = k => k == null ? null : k.startsWith('p:') ? k.slice(2) : k;
+  if (lab) {
+    if (isF) return lab.dataset.zone === 'top' ? { top: ORG.top[0], el: lab, cls: 'dov' } : null;
+    return lab.dataset.zone === 'pins' ? { where: 'pins', before: ORG.pins[0] || null, el: lab, cls: 'dov', label: '📌 Épinglés' } : { where: 'top', before: unkey(ORG.top[0]), el: lab, cls: 'dov', label: 'Hors dossier' };
+  }
+  if (fz && !isF) return { where: 'f:' + fz.dataset.fz, before: null, el: fz, cls: 'dov', label: '📁 ' + fz.dataset.fz };
+  if (fo) {
+    if (isF) { if (fo.dataset.f === pdrag.f) return null; const b = fo.getBoundingClientRect(), aft = y > b.top + b.height / 2, i = ORG.top.indexOf('f:' + fo.dataset.f); return { top: aft ? ORG.top[i + 1] || null : 'f:' + fo.dataset.f, el: fo, cls: aft ? 'daft' : 'dbef' }; }
+    return { where: 'f:' + fo.dataset.f, before: null, el: fo, cls: 'dov', label: '📁 ' + fo.dataset.f };
+  }
+  if (!r || r.dataset.p === pdrag.p) return null;
+  const q = r.dataset.p, w = orgWhere(q), b = r.getBoundingClientRect(), aft = y > b.top + b.height / 2;
+  if (isF) { if (w !== 'top') return null; const i = ORG.top.indexOf('p:' + q); return { top: aft ? ORG.top[i + 1] || null : 'p:' + q, el: r, cls: aft ? 'daft' : 'dbef' }; }
+  const list = w === 'pins' ? ORG.pins : w === 'top' ? ORG.top : ORG.folders[w.slice(2)], k = w === 'top' ? 'p:' + q : q, i = list.indexOf(k);
+  let nx = aft ? list[i + 1] : k; if (nx === (w === 'top' ? 'p:' + pdrag.p : pdrag.p)) nx = list[i + 2];
+  return { where: w, before: w === 'top' ? unkey(nx) : nx == null ? null : nx, el: r, cls: aft ? 'daft' : 'dbef', label: w === 'pins' ? '📌 Épinglés' : w === 'top' ? 'Projets' : '📁 ' + w.slice(2) };
+}
+$('#mProjects').addEventListener('pointerdown', e => {
+  const r = e.target.closest('.prow[data-p], .pfold[data-f]');
+  if (e.button !== 0 || !r || e.target.closest('button, input') || $('#mSearch').value.trim()) return;
+  pdragStart = { p: r.dataset.p || null, f: r.dataset.f === undefined ? null : r.dataset.f, x: e.clientX, y: e.clientY };
+});
+document.addEventListener('pointermove', e => {
+  if (!pdragStart) return;
+  if (!pdrag) {
+    if (!e.buttons) { pdragStart = null; return; }
+    if (Math.hypot(e.clientX - pdragStart.x, e.clientY - pdragStart.y) < 6) return;
+    pdrag = { p: pdragStart.p, f: pdragStart.f, t: null }; closePMenu();
+    document.body.classList.add('dragging');
+    const gh = document.createElement('div'); gh.id = 'dghost';
+    gh.innerHTML = '<b>' + esc(pdrag.f != null ? '📁 ' + pdrag.f : '# ' + pdrag.p) + '</b><small>Glisse pour ranger</small>'; document.body.appendChild(gh);
+    renderMenuNow();
+    const src = pdrag.f != null ? [...document.querySelectorAll('#mProjects .pfold')].find(x => x.dataset.f === pdrag.f) : [...document.querySelectorAll('#mProjects .prow')].find(x => x.dataset.p === pdrag.p);
+    if (src) src.classList.add('psrc');
+    scrollT = setInterval(() => { const b = $('#pal .pleft'), r = b.getBoundingClientRect(), y = pdrag && pdrag.y; if (y < r.top + 24) b.scrollTop -= 9; else if (y > r.bottom - 24) b.scrollTop += 9; }, 30);
+  }
+  e.preventDefault(); pdrag.y = e.clientY;
+  const gh = $('#dghost'); gh.style.transform = 'translate(' + (e.clientX + 14) + 'px,' + (e.clientY + 10) + 'px)';
+  const t = pTarget(e.clientX, e.clientY);
+  document.querySelectorAll('#mProjects .dov, #mProjects .dbef, #mProjects .daft').forEach(x => x.classList.remove('dov', 'dbef', 'daft'));
+  if (t) t.el.classList.add(t.cls);
+  pdrag.t = t; gh.classList.toggle('ok', !!t); gh.querySelector('small').textContent = t ? (t.label ? '→ ' + t.label : 'Déposer ici') : 'Glisse pour ranger';
+}, { passive: false });
+function endPDrag(drop) {
+  const d = pdrag; pdrag = null; pdragStart = null; clearInterval(scrollT);
+  document.body.classList.remove('dragging'); const gh = $('#dghost'); if (gh) gh.remove();
+  if (drop && d.t && d.f != null) { ORG.top = ORG.top.filter(x => x !== 'f:' + d.f); const i = d.t.top == null ? -1 : ORG.top.indexOf(d.t.top); ORG.top.splice(i < 0 ? ORG.top.length : i, 0, 'f:' + d.f); saveOrg(); renderMenuNow(); }
+  else if (drop && d.t) orgPut(d.p, d.t.where, d.t.before);
+  else renderMenuNow();
+}
+document.addEventListener('pointerup', () => {
+  if (!pdrag) { pdragStart = null; return; }
+  dragEat = true; setTimeout(() => { dragEat = false; }, 0);
+  endPDrag(true);
+});
+document.addEventListener('keydown', e => { if (pdrag && e.key === 'Escape') { e.stopPropagation(); endPDrag(false); } }, true);
+// ---- palette au clavier : Ctrl+K ouvre ; ↑↓ dans une colonne, ←→ passe d'une colonne à l'autre ; Entrée ouvre ; F2 renomme ; taper filtre ----
 let kbEl = null;
-function kbItems() { return [...document.querySelectorAll('#pal .ptile:not([hidden]), #pal #mConvs [data-c], #pal #mConvs [data-start]')].filter(x => x.offsetParent); }
+const kbLeft = () => [...document.querySelectorAll('#mProjects .prow:not([hidden]), #mProjects .pfold')].filter(x => x.offsetParent);
+const kbRight = () => [...document.querySelectorAll('#pal #mConvs [data-c], #pal #mConvs [data-start]')].filter(x => x.offsetParent);
+function kbItems() { return kbLeft().concat(kbRight()); }
 function kbSel(el) {
   if (kbEl) kbEl.classList.remove('kb');
   kbEl = el; if (el) { el.classList.add('kb'); el.scrollIntoView({ block: 'nearest' }); }
 }
 $('#pal').addEventListener('keydown', e => {
-  if (e.target.matches('.ren, .gren, #mProjName, select')) return;
-  const it = kbItems(); if (!it.length) return;
-  let i = it.indexOf(kbEl && kbEl.isConnected ? kbEl : null);
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && kbEl && kbEl.classList.contains('ptile'))) {
+  if (e.target.matches('.ren, .gren, #mProjName, select, #mProjects input, #pMenu input')) return;
+  const cur = kbEl && kbEl.isConnected ? kbEl : null, inL = !!(cur && cur.closest('#mProjects')), L = kbLeft(), R = kbRight();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
-    const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
-    if (kbEl && kbEl.classList.contains('ptile') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {   // dans la grille : ligne suivante / précédente
-      const tl = it.filter(x => x.classList.contains('ptile')), cols = Math.max(1, Math.round($('.ptiles').clientWidth / (tl[0].offsetWidth + 6))), j = tl.indexOf(kbEl) + d * cols;
-      if (j >= 0 && j < tl.length) return kbSel(tl[j]);
-      if (d > 0) return kbSel(it[tl.length] || kbEl);
-      return kbSel(null), $('#mSearch').focus();
-    }
-    i = i < 0 ? (d > 0 ? 0 : it.length - 1) : i + d;
+    const d = e.key === 'ArrowDown' ? 1 : -1;
+    if (!cur) { const l = L.length ? L : R; if (l.length) kbSel(d > 0 ? l[0] : l[l.length - 1]); return; }
+    const col = inL ? L : R, i = col.indexOf(cur) + d;
     if (i < 0) { kbSel(null); $('#mSearch').focus(); return; }
-    kbSel(it[Math.min(i, it.length - 1)]);
+    kbSel(col[Math.min(i, col.length - 1)]);
+  } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && cur && !e.target.matches('#mSearch')) {
+    e.preventDefault();
+    if (e.key === 'ArrowRight' && inL) { if (cur.classList.contains('pfold') && !cur.classList.contains('open')) return cur.click(); if (R.length) kbSel(R[0]); }
+    else if (e.key === 'ArrowLeft' && inL && cur.classList.contains('pfold') && cur.classList.contains('open')) cur.click();
+    else if (e.key === 'ArrowLeft' && !inL) kbSel(L.find(x => x.classList.contains('on') || x.classList.contains('view')) || L[0] || cur);
+  } else if (e.key === 'F2' && cur && cur.matches('.prow[data-p], .pfold[data-f]')) {
+    e.preventDefault(); pEdit = cur.dataset.p ? { k: 'p', name: cur.dataset.p } : { k: 'f', name: cur.dataset.f }; renderMenuNow();
   } else if (e.key === 'Enter' && !e.target.matches('#mProjName')) {
-    const t = kbEl && kbEl.isConnected ? kbEl : $('#mSearch').value.trim() ? it.find(x => !x.dataset.start) : null;
-    if (t) { e.preventDefault(); t.dataset.c || t.dataset.start ? t.querySelector('.tx').click() : t.click(); }
+    const t = cur || ($('#mSearch').value.trim() ? kbItems().find(x => !x.dataset.start) : null);
+    if (t) {
+      e.preventDefault();
+      if (t.dataset.c || t.dataset.start) t.querySelector('.tx').click();
+      else { const f = t.dataset.f; t.click(); if (f !== undefined) kbSel([...document.querySelectorAll('#mProjects .pfold')].find(x => x.dataset.f === f) || null); }
+    }
   }
 });
 $('#mSearch').addEventListener('input', () => kbSel(null));
@@ -1801,7 +2169,7 @@ $('#mConvs').addEventListener('contextmenu', e => {                   // clic dr
 let dragStart = null, dragEat = false, springT = 0, scrollT = 0;
 function dropTarget(x, y) {
   const el = document.elementFromPoint(x, y); if (!el || !el.closest('#pal')) return null;
-  const scope = menuScope(), tile = el.closest('.ptile');
+  const scope = menuScope(), tile = el.closest('#mProjects .prow');
   if (tile) return tile.id === 'mNoProj' ? { p: '', g: '', el: tile, label: '∅ Sans projet' } : { p: tile.dataset.p, g: '', el: tile, label: '# ' + tile.dataset.p };
   const z = el.closest('[data-dz], .mgrp[data-g], [data-dzg], #mConvs [data-c]'); if (!z) return null;
   if (z.dataset.dz === 'new') return { p: scope, g: null, el: z, label: '＋ nouveau sous-groupe' };
@@ -1866,7 +2234,7 @@ document.addEventListener('pointermove', e => {
   drag.t = t;
   gh.querySelector('small').textContent = t ? '→ ' + t.label : 'Dépose sur un sous-groupe ou un projet';
   gh.classList.toggle('ok', !!t);
-  const tile = t && t.el.classList.contains('ptile') ? t.el : null, tp = tile ? t.p : null;
+  const tile = t && t.el.classList.contains('prow') ? t.el : null, tp = tile ? t.p : null;
   if (tp !== drag.tile) {                                             // ressort : on reste sur une tuile → la palette montre ce projet
     clearTimeout(springT); document.querySelectorAll('.spring').forEach(x => x.classList.remove('spring'));
     drag.tile = tp;
@@ -1933,14 +2301,13 @@ function renderNotes() {
 $('#notes').onclick = e => { e.stopPropagation(); const p = $('#notepop'), was = p.classList.contains('open'); closePops(); p.classList.toggle('open', !was); renderNotes(); };
 document.addEventListener('click', e => { if (!inside(e, '#notepop, #notes')) $('#notepop').classList.remove('open'); });
 post('notes');
-function closeMenu() { palScope = null; document.querySelectorAll('.dd.open').forEach(d => d.classList.remove('open')); }
-function toggleDd(id) { const d = $(id), was = d.classList.contains('open'); closePops(); if (!was) { $('#mSearch').value = ''; $('#pNewBox').hidden = true; kbSel(null); d.classList.add('open'); post('projects'); renderMenuNow(); setTimeout(() => { if (!editingIn('#mConvs')) $('#mSearch').focus(); }, 30); } }
+function closeMenu() { palScope = null; closePMenu(); pEdit = null; document.querySelectorAll('.dd.open').forEach(d => d.classList.remove('open')); }
+function toggleDd(id) { const d = $(id), was = d.classList.contains('open'); closePops(); if (!was) { $('#mSearch').value = ''; $('#pNewBox').hidden = true; kbSel(null); d.classList.add('open'); post('projects'); renderMenuNow(); setTimeout(() => { if (!editingIn('#mConvs, #mProjects')) $('#mSearch').focus(); }, 30); } }
 $('#mSearch').addEventListener('input', () => renderMenuNow());
 $('#ddProj').onclick = e => { e.stopPropagation(); toggleDd('#ddP'); };
 document.addEventListener('click', e => { if (!inside(e, '.dd')) closeMenu(); });
 $('#mNormal').onclick = () => { if (flash) newChat({ project: '' }); };
 $('#mFlash').onclick = () => { if (!flash) newChat({ flash: true }); };
-$('#mNoProj').onclick = () => newChat({ project: '' });
 // glisser l'en-tête = déplacer la fenêtre
 $('header').addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest('button, #sub')) { e.preventDefault(); post('drag'); } });
 // bords et coins : agrandir / réduire la fenêtre (C# suit la souris ; taille minimale imposée côté C#)
@@ -2008,6 +2375,8 @@ function searchOf(n, i) {
   if (n === 'WebSearch') return { ic: '🌐', t: 'Je cherche sur le web : ' + String(i.query || '').slice(0, 70) };
   if (n === 'WebFetch') return { ic: '🌐', t: 'Je lis ' + HOST(i.url) };
   if ((n === 'Task' || n === 'Agent') && /explore/i.test(i.subagent_type || '')) return { ic: '🔎', t: 'J\'explore : ' + String(i.description || '').slice(0, 70) };
+  if ((n === 'Task' || n === 'Agent') && i.subagent_type === 'chercheur') return { ic: '🐾', t: 'Un aide cherche : ' + String(i.description || '').slice(0, 70) };
+  if ((n === 'Task' || n === 'Agent') && i.subagent_type === 'lecteur') return { ic: '📖', t: 'Un aide lit : ' + String(i.description || '').slice(0, 70) };
   const ch = n.match(/^mcp__claude-in-chrome__(\w+)/);
   if (ch) {
     if (/navigate/.test(ch[1]) && i.url) return { ic: '🌐', t: 'Je consulte ' + HOST(i.url) };
@@ -2306,7 +2675,32 @@ window.chrome.webview.addEventListener('message', e => {
     }
     projects = projects.filter(p => p !== n); persist(); renderMenu();
   }
-  else if (k === 'projects') { try { const o = JSON.parse(v); projects = Array.isArray(o) ? o : o.all || []; ARCH = new Set(o.arch || []); } catch { projects = []; } renderMenu(); }
+  else if (k === 'accomplist') { try { accList(JSON.parse(v)); } catch { } }
+  else if (k === 'accompconsigne') { el('note', '✍️ Bébène prépare le document : tout sauf les passages que tu vas rédiger.'); speed('sonnet', 'low'); submit(v, '', true); }   // fichier = travail mécanique : effort léger
+  // accompok / accompko : <clé de la conversation du squelette>\n… → la note va dans CETTE conversation, même si elle tourne en fond
+  else if (k === 'accompok') { const [key, r] = kv(v), [t, miss] = kv(r); withRun(key, () => { el('note', '✍️ Volet d’accompagnement ouvert pour « ' + esc(t) + ' » : rédige chaque passage à ta manière.' + (miss ? ' (Repères absents du document : ' + esc(miss) + ')' : '')); scroll(); }); }
+  else if (k === 'accompko') { const [key, why] = kv(v); withRun(key, () => accKo(why)); }
+  else if (k === 'projects') {
+    try {
+      const o = JSON.parse(v); projects = Array.isArray(o) ? o : o.all || []; ARCH = new Set(o.arch || []);
+      // organisation lue sur le disque, sauf juste après un changement fait ici (le fichier n'est peut-être pas encore réécrit)
+      if (o.org && typeof o.org === 'object' && Date.now() - orgSaved > 3000) ORG = Object.assign({ pins: [], top: [], folders: {}, closed: [], look: {} }, o.org);
+    } catch { projects = []; }
+    renderMenu(); dotHue();
+  }
+  else if (k === 'projrenamed') {                                   // projrenamed\n<ancien>\n<nouveau> : dossier renommé par C#, la page suit
+    const [o, n] = kv(v);
+    convs.forEach(c => { if (c.project === o) c.project = n; });
+    if (GROUPS[o]) { GROUPS[n] = GROUPS[o]; delete GROUPS[o]; }
+    gFold = new Set([...gFold].map(x => x.startsWith(o + '\n') ? n + x.slice(o.length) : x));
+    orgRenameProj(o, n); projects = projects.map(p => p === o ? n : p);
+    if (ARCH.delete(o)) ARCH.add(n);
+    if (palScope === o) palScope = n;
+    if (project === o) { project = n; store.set('project', n); }
+    persist(); saveGroups(); saveOrg(); applyMode(); renderMenuNow();
+    toast('Projet renommé : # ' + esc(n));
+  }
+  else if (k === 'projerr') toast(esc(v), null, true);
   else if (k === 'project') { newChat({ project: v }); }
   else if (k === 'upd') { try { UPD = JSON.parse(v); } catch { UPD = null; } renderUpd(); }
   else if (k === 'updstatus') { const j = v.indexOf('\n'), st = j < 0 ? v : v.slice(0, j), msg = j < 0 ? '' : v.slice(j + 1);
@@ -2357,6 +2751,7 @@ input.addEventListener('keyup', listHint); input.addEventListener('click', listH
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (anyPop()) closePops(); else post('hide'); } });
 send.onclick = () => busy ? post('stop\n' + rkey) : submit();
 $('#new').onclick = () => newChat({ project: project });
+$('#acc').onclick = () => accStart();
 $('#term').onclick = () => post('terminal');
 $('#cfg').onclick = () => post('settings');
 $('#coffee').onclick = () => window.open('https://buymeacoffee.com/p0770');                 // ouvert dans le navigateur (lien externe)

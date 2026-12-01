@@ -64,6 +64,47 @@ Result 'projet supprimé (corbeille)' ($pd -eq 'supprime=zz-test-suppression dos
 RunApp @('--screentest', "$out\screen.txt") | Out-Null
 $s = if (Test-Path "$out\screen.txt") { Get-Content "$out\screen.txt" -Raw } else { '' }
 Result 'commande de capture' ($s -match 'ecran\.ps1' -and $s -match 'BebeneEcran') "commande inattendue"
+# écriture accompagnée : repères ✍ d un fichier LaTeX, insertion mot pour mot (indentation et fins de ligne Windows gardées)
+$k = [char]0x270D; $tx = "$out\accomp.tex"
+[IO.File]::WriteAllText($tx, "\section{A}`r`n  %$k 1.1 contexte`r`n%$k 1.10`r`n", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText("$out\accomp.txt", "Ligne une.`nLigne deux.", (New-Object Text.UTF8Encoding $false))
+RunApp @('--inserer', 'tex', $tx, '1.1', "$out\accomp.txt", "$out\accomp-r.txt") | Out-Null
+RunApp @('--reperes', 'tex', $tx, "$out\accomp-l.txt") | Out-Null
+$ar = (Get-Content "$out\accomp-r.txt" -Raw -Encoding UTF8) + '|' + (Get-Content "$out\accomp-l.txt" -Raw -Encoding UTF8)
+$ac = [IO.File]::ReadAllText($tx)
+Result 'accompagnement : insertion au repère (LaTeX)' ($ar -eq 'OK|1.10' -and $ac -eq "\section{A}`r`n  Ligne une.`r`n  Ligne deux.`r`n%$k 1.10`r`n") $ar
+# LaTeX : % & # _ échappés hors formules, BOM UTF-8 gardé ; fichier mélangé Latin-1 + repère UTF-8 → refus clair, fichier intact
+$t2 = "$out\accomp2.tex"
+[IO.File]::WriteAllText($t2, "Intro`n%$k 1.1`n", (New-Object Text.UTF8Encoding $true))
+[IO.File]::WriteAllText("$out\accomp2.txt", 'Coût 50 % & n°#1, $a_1$ et x_y, déjà \% ok.', (New-Object Text.UTF8Encoding $false))
+RunApp @('--inserer', 'tex', $t2, '1.1', "$out\accomp2.txt", "$out\accomp2-r.txt") | Out-Null
+$b2 = [IO.File]::ReadAllBytes($t2); $c2 = [IO.File]::ReadAllText($t2)
+$t3 = "$out\accomp3.tex"
+$lat = [Text.Encoding]::GetEncoding(1252).GetBytes("Été`n"); $mk = (New-Object Text.UTF8Encoding $false).GetBytes("%$k 1.1`n")
+[IO.File]::WriteAllBytes($t3, [byte[]]($lat + $mk))
+RunApp @('--inserer', 'tex', $t3, '1.1', "$out\accomp.txt", "$out\accomp3-r.txt") | Out-Null
+$r3 = Get-Content "$out\accomp3-r.txt" -Raw -Encoding UTF8
+$same3 = ([Convert]::ToBase64String([IO.File]::ReadAllBytes($t3)) -eq [Convert]::ToBase64String([byte[]]($lat + $mk)))
+Result 'accompagnement : LaTeX échappé, encodage gardé' ($b2[0] -eq 0xEF -and $c2 -eq "Intro`nCoût 50 \% \& n°\#1, `$a_1`$ et x\_y, déjà \% ok.`n" -and $r3 -match 'UTF-8' -and $same3) "$c2 | $r3 | intact=$same3"
+# séance : bloc seance-bebene de la réponse → enregistré, repères absents du document signalés ; réponse sans bloc refusée
+$sd = "$out\seances"; Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue; $env:BEBENE_SEANCES = $sd
+[IO.File]::WriteAllText("$out\sq.tex", "\section{A}`n%$k 1.1`n", (New-Object Text.UTF8Encoding $false))
+$js = '{"titre":"T","format":"tex","chemin":"' + ("$out\sq.tex" -replace '\\', '\\') + '","idees":[{"id":"1.1","idee":"a","motsCles":["x"]},{"id":"1.2","idee":"b","motsCles":["y"]}]}'
+[IO.File]::WriteAllText("$out\rep.txt", "Voilà.`n``````seance-bebene`n$js`n``````", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText("$out\rep2.txt", "Pas de plan.", (New-Object Text.UTF8Encoding $false))
+RunApp @('--seance', "$out\rep.txt", "$out\seance1.txt") | Out-Null
+RunApp @('--seance', "$out\rep2.txt", "$out\seance2.txt") | Out-Null
+Remove-Item Env:BEBENE_SEANCES
+$s1 = Get-Content "$out\seance1.txt" -Raw -Encoding UTF8; $s2 = Get-Content "$out\seance2.txt" -Raw -Encoding UTF8
+Result 'accompagnement : séance extraite de la réponse' ($s1 -match '^OK \d{8}-\d{6} idees=2 manquants=1\.2$' -and $s2 -like 'ERREUR*' -and (Get-ChildItem $sd -Filter *.json).Count -eq 1) "$s1 | $s2"
+# reprise d une séance : le document fait foi (1.1 faite mais repère revenu → à réinsérer ; 1.2 écrite directement → faite ; 1.3 reste)
+$rd = "$out\seances-rep"; Remove-Item $rd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $rd | Out-Null
+[IO.File]::WriteAllText("$out\rep.tex", "%$k 1.1`nTexte écrit à la main.`n%$k 1.3`n", (New-Object Text.UTF8Encoding $false))
+$sj = '{"id":"r1","titre":"Reprise","format":"tex","chemin":"' + ("$out\rep.tex" -replace '\\', '\\') + '","cree":"2026-01-01T10:00:00","idees":[{"id":"1.1","texte":"gardé","fait":true},{"id":"1.2","texte":"","fait":false},{"id":"1.3","texte":"","fait":false}]}'
+[IO.File]::WriteAllText("$rd\r1.json", $sj, (New-Object Text.UTF8Encoding $false))
+$env:BEBENE_SEANCES = $rd; RunApp @('--seances', "$out\reprise.txt") | Out-Null; Remove-Item Env:BEBENE_SEANCES
+$rp = (Get-Content "$out\reprise.txt" -Raw -Encoding UTF8).Trim()
+Result 'accompagnement : reprise d une séance' ($rp -eq 'Reprise reste=2/3 reinserer=1.1') $rp
 # petits écrans : la discussion ne déborde jamais de la zone utile
 Remove-Item "$out\fit.txt" -ErrorAction SilentlyContinue
 RunApp @('--fittest', "$out\fit.txt") | Out-Null
@@ -74,6 +115,11 @@ Remove-Item "$out\click.txt" -ErrorAction SilentlyContinue
 RunApp @('--clicktest', "$out\click.txt") | Out-Null
 $ck = if (Test-Path "$out\click.txt") { (Get-Content "$out\click.txt" -Encoding UTF8) -join ' ' } else { '' }
 Result 'clic ailleurs ferme la discussion' ($ck -match 'bureau=True' -and $ck -match 'barre=True' -and $ck -match 'discussion=False' -and $ck -match 'chat=False' -and $ck -match 'visible-dans-fenetre=True') $ck
+# rester devant : une fenêtre « toujours devant » d un autre processus le recouvre → il repasse devant ; plein écran actif → il reste derrière
+Remove-Item "$out\front.txt" -ErrorAction SilentlyContinue
+RunApp @('--fronttest', "$out\front.txt") | Out-Null
+$fr = if (Test-Path "$out\front.txt") { (Get-Content "$out\front.txt" -Encoding UTF8) -join ' ' } else { '' }
+Result 'Bébène reste devant (sauf plein écran)' ($fr -match 'fenetre=True' -and $fr -match 'apres=dessus' -and ($fr -match 'pleinecran-actif=False' -or $fr -match 'pleinecran=dessous')) $fr
 # conversations en fichiers, rappels demandés à Bébène, point du jour (dossiers temporaires, rien de réel touché)
 Remove-Item "$out\store.txt" -ErrorAction SilentlyContinue
 RunApp @('--storetest', "$out\store.txt") | Out-Null
@@ -114,6 +160,30 @@ else {
     }
     PageTest 'discussion se charge' 'ui.html' 'document.title="R:"+JSON.stringify(__err)' 'R:[]'
     PageTest 'réglages se chargent' 'settings.html' 'document.title="R:"+JSON.stringify(__err)' 'R:[]'
+    # volet d accompagnement : mots-clés vus en direct (nombres compris), aide progressive, brouillon gardé, Ctrl+Entrée insère, idée suivante
+    PageTest 'accompagnement : rédiger et insérer' 'accomp.html' ('__h({data:"seance\n"+JSON.stringify({seance:{titre:"T",idees:[{id:"1.1",section:"S",idee:"I",motsCles:["100-300 kHz","cellules tumorales","mitose"],structure:"X",exemple:"E"},{id:"1.2",idee:"J",motsCles:[]}]},again:[]})});' +
+        'let ta=document.querySelector("#ta");ta.value="Entre 100 et 300 kHz contre la cellule tumorale.";ta.dispatchEvent(new Event("input",{bubbles:true}));' +
+        'const kw=document.querySelector("#info").textContent;document.querySelector("#plus").click();const lv=document.querySelectorAll(".lvl").length;' +
+        'const keep=document.querySelector("#ta").value.length>0;document.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",ctrlKey:true}));' +
+        'const ins=__posts.some(p=>p.startsWith("inserer\n1.1\nEntre"));__h({data:"insere\n1.1\n\nEntre 100"});' +
+        'document.title="R:"+[kw,lv,keep,ins,document.querySelector(".idh b").textContent,document.querySelector("#cpt").textContent].join("|")+JSON.stringify(__err)') 'R:2 / 3 mots-clés|1|true|true|1.2|1 / 2[]'
+    # discussion : bouton ✍️ → carte (reprendre une séance), plan prêt → choix du format → option B demande la consigne du squelette
+    PageTest 'accompagnement depuis la discussion' 'ui.html' ('document.querySelector("#acc").click();const c1=!!document.querySelector(".acccard");' +
+        '__h({data:"accomplist\n"+JSON.stringify([{id:"s1",titre:"Rapport",chemin:"C:\\a\\r.docx",reste:2,total:5}])});' +
+        'const r=document.querySelector(".accres[data-id]");const res=r.textContent.includes("3 / 5");r.click();const op=__posts.includes("accompopen\ns1");' +
+        'accChoice();document.querySelector(".accf input[value=\"tex\"]").click();document.querySelector(".accopt[data-o=\"B\"]").click();' +
+        'const cons=__posts.includes("accompconsigne\ntex")&&!!document.querySelector(".approve.done");' +
+        '__h({data:"accompok\n"+rkey+"\nRapport\n"});const okn=[...document.querySelectorAll(".note")].some(n=>n.textContent.includes("« Rapport »"));' +
+        '__h({data:"accompko\n"+rkey+"\npas de bloc"});const kon=!!document.querySelector(".note .rsm");' +
+        'document.title="R:"+[c1,res,op,cons,okn,kon].join("|")+JSON.stringify(__err)') 'R:true|true|true|true|true|true[]'
+    # fin : relecture demandée, améliorations cochées, revoir un passage puis revenir à la fin
+    PageTest 'accompagnement : relecture finale' 'accomp.html' ('__h({data:"seance\n"+JSON.stringify({seance:{titre:"T",idees:[{id:"1.1",idee:"I",fait:true,texte:"a"},{id:"1.2",idee:"J",fait:true,texte:"b"}]},again:[]})});' +
+        'document.querySelector("#relire").click();const rq=__posts.includes("relire")&&!!document.querySelector(".fin + .info");' +
+        '__h({data:"relu\n"+JSON.stringify({bilan:"Bien.",ameliorations:[{idee:"1.1",type:"fond",titre:"A",conseil:"x"},{idee:"",type:"structure",titre:"B",conseil:"y"}]})});' +
+        'const nb=document.querySelectorAll(".am").length;const cb=document.querySelector("[data-am=\"0\"]");cb.checked=true;cb.dispatchEvent(new Event("change",{bubbles:true}));' +
+        'const coche=__posts.includes("amelio\n0\n1")&&document.querySelector(".fin~.sec").textContent.includes("1 / 2");' +
+        'document.querySelector("#dots button").click();const revu=document.querySelector(".idh b").textContent;document.querySelector("#next").click();document.querySelector("#next").click();' +
+        'document.title="R:"+[rq,nb,coche,revu,!!document.querySelector(".bilan")].join("|")+JSON.stringify(__err)') 'R:true|2|true|1.1|true[]'
     PageTest 'menus restent ouverts' 'ui.html' (
         'NOTES={enabled:true,notes:[{id:"a",title:"T",color:"jaune",shown:true,pinned:false}]};renderNotes();$("#notes").click();$("[data-ndel]").click();' +
         'var a=$("#notepop").classList.contains("open");convs=[{id:"c1",title:"T",updated:Date.now(),project:""}];project="";$("#ddProj").click();$("[data-del]").click();' +
@@ -211,12 +281,31 @@ else {
     PageTest 'palette : projets archivés cachés, clavier' 'ui.html' (
         'projects=["alpha","beta","gamma"];ARCH=new Set(["beta"]);convs=[{id:"c1",title:"A1",updated:Date.now(),project:"alpha"}];project="";' +
         'document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true,bubbles:true}));var a=$("#ddP").classList.contains("open");' +
-        'const tl=()=>[...document.querySelectorAll("#mProjects .ptile")].map(x=>x.dataset.p).join();var b=tl()==="alpha,gamma"&&!$("#pArchived").hidden;' +
-        'var s=$("#mSearch");s.value="bet";s.dispatchEvent(new Event("input"));var c=tl()==="beta"&&!!$("#mProjects .ptile.arch");' +
+        'const tl=()=>[...document.querySelectorAll("#mProjects .prow[data-p]")].map(x=>x.dataset.p).join();var b=tl()==="alpha,gamma"&&!$("#pArchived").hidden;' +
+        'var s=$("#mSearch");s.value="bet";s.dispatchEvent(new Event("input"));var c=tl()==="beta"&&!!$("#mProjects .prow[data-p].arch");' +
         's.value="";s.dispatchEvent(new Event("input"));$("#mProjects [data-p=alpha]").click();' +
         'var d=project==="alpha"&&$("#ddP").classList.contains("open")&&!!$("#mConvs [data-c=c1]")&&!!$("#mConvs [data-start]");' +
-        '$("#pal").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));var e=kbEl===$("#mNoProj");var hit=[...document.querySelectorAll("#pal .ptile, #pal #mConvs [data-c]")].filter(x=>{const r=x.getBoundingClientRect();if(r.bottom>innerHeight||r.top<0)return true;const el=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return el&&el.closest("#pal");}).length===document.querySelectorAll("#pal .ptile, #pal #mConvs [data-c]").length;e=e&&hit;' +
+        '$("#pal").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));var e=kbEl===$("#mNoProj");var hit=[...document.querySelectorAll("#pal .prow, #pal #mConvs [data-c]")].filter(x=>{const r=x.getBoundingClientRect();if(r.bottom>innerHeight||r.top<0)return true;const el=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return el&&el.closest("#pal");}).length===document.querySelectorAll("#pal .prow, #pal #mConvs [data-c]").length;e=e&&hit;' +
         'document.title="R:"+a+b+c+d+e+JSON.stringify(__err)') 'R:truetruetruetruetrue[]'
+    PageTest 'liste des projets : épingler, dossier, glisser, renommer' 'ui.html' (
+        'projects=["alpha","beta","gamma"];convs=[{id:"c1",title:"A1",updated:Date.now(),project:"alpha"}];project="alpha";$("#ddProj").click();' +
+        'const tl=()=>[...document.querySelectorAll("#mProjects .prow[data-p]")].map(x=>x.dataset.p).join();var a=tl()==="alpha,beta,gamma";' +
+        'const Q=(s,w)=>{const e=$(s);if(!e)throw new Error("absent "+w+" "+s);return e;};const menu=(p,act)=>{Q("#mProjects [data-p="+p+"] .pmore",p).click();Q("#pMenu [data-a=\""+act+"\"]",act).click();};' +
+        'menu("gamma","pin");var b=tl()==="gamma,alpha,beta"&&ORG.pins[0]==="gamma"&&__posts.some(x=>x.startsWith("projorg\n{"));' +
+        'menu("beta","move");$("#pMenu [data-a=mvnew]").click();var i=$("#mProjects input.fren");i.value="Ecole";i.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));' +
+        'var c=JSON.stringify(ORG.folders)==="{\"Ecole\":[\"beta\"]}"&&!!$("#mProjects .pfold[data-f=Ecole]")&&!!$("#mProjects .prow.inf[data-p=beta]");' +
+        'const P=(t,el,x,y,b)=>el.dispatchEvent(new PointerEvent(t,{clientX:x,clientY:y,button:0,buttons:b,bubbles:true}));const ctr=el=>{const r=el.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2];};' +
+        'var s=$("#mProjects [data-p=alpha] .pn"),[x,y]=ctr(s);P("pointerdown",s,x,y,1);P("pointermove",document,x+10,y+10,1);var [fx,fy]=ctr($("#mProjects .pfold[data-f=Ecole] .pn"));P("pointermove",document,fx,fy,1);P("pointerup",document,fx,fy,0);' +
+        'var d=ORG.folders.Ecole.join()==="beta,alpha"&&!$("#dghost");dragEat=false;' +
+        'menu("gamma","ren");var r=$("#mProjects input.pren");r.value="delta";r.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));var e=__posts.includes("projrename\ngamma\ndelta");' +
+        '__h({data:"projrenamed\nalpha\nzeta"});var f=project==="zeta"&&convs[0].project==="zeta"&&ORG.folders.Ecole.includes("zeta")&&tl().includes("zeta");' +
+        'menu("beta","look");$("#pMenu [data-a=\"hue:140\"]").click();var g=hueOf("beta")===140;' +
+        'document.title="R:"+a+b+c+d+e+f+g+JSON.stringify(__err)') 'R:truetruetruetruetruetruetrue[]'
+    PageTest 'écriture accompagnée : format puis modèle rapide' 'ui.html' (
+        'accStart();var c=$("#log .acccard");var a=c.querySelectorAll(".accf input").length===4;c.querySelector("input[value=tex]").click();c.querySelector("[data-new]").click();' +
+        'const i=__posts.findIndex(p=>p.startsWith("modelhint\n")),j=__posts.findIndex(p=>p.startsWith("send\n"));' +
+        'var b=i>=0&&j>i&&/\nsonnet\nmedium$/.test(__posts[i])&&/LaTeX/.test(__posts[j]);' +
+        'document.title="R:"+a+b+JSON.stringify(__err)') 'R:truetrue[]'
     PageTest 'glisser une conversation' 'ui.html' (
         'projects=["alpha","beta"];GROUPS={alpha:["G1"]};convs=[{id:"c1",title:"Un",updated:Date.now(),project:"alpha"},{id:"c2",title:"Deux",updated:Date.now()-9,project:"alpha",group:"G1"}];project="alpha";$("#ddProj").click();' +
         'const P=(t,el,x,y,b)=>el.dispatchEvent(new PointerEvent(t,{clientX:x,clientY:y,button:0,buttons:b,bubbles:true}));const ctr=el=>{const r=el.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2];};' +

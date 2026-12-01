@@ -215,10 +215,51 @@ class ChatPanel : Form {
         ConvStore.RecycleProject(n);
         return n;
     }
-    // {all: tous les projets, arch: ceux qui sont archivés}
+    // organisation du menu (épinglés, ordre, dossiers de projets, couleur/icône) : projets/.organisation.json, écrit par la page,
+    // suit le hub sur OneDrive. C# ne fait que le garder et le renvoyer.
+    static string OrgFile { get { return Path.Combine(ProjectsDir, ".organisation.json"); } }
+    static object ReadOrg() {
+        try { if (File.Exists(OrgFile)) return new JavaScriptSerializer().DeserializeObject(File.ReadAllText(OrgFile, Encoding.UTF8)); } catch (Exception ex) { Program.Log("Projet", "organisation : " + ex.Message); }
+        return null;
+    }
+    public static void SaveOrg(string json) {
+        if (json == null || !json.StartsWith("{") || json.Length > 200000) return;
+        try { new JavaScriptSerializer().DeserializeObject(json); } catch { return; }       // JSON abîmé : on garde l ancien
+        try { Directory.CreateDirectory(ProjectsDir); File.WriteAllText(OrgFile, json, new UTF8Encoding(false)); }
+        catch (Exception ex) { Program.Log("Projet", "organisation : " + ex.Message); }
+    }
+    // renommer un projet : son dossier, la liste des archivés, et les sessions de Claude Code (rangées sous le dossier de travail :
+    // ~/.claude/projects/<chemin encodé>) pour que les anciennes conversations se reprennent encore. Renvoie "" ou un message d erreur.
+    public static string RenameProject(string oldName, string newName, out string nn) {
+        string o = SafeName(oldName); nn = SafeName(newName);
+        if (o.Length == 0 || nn.Length == 0) return "Nom vide.";
+        if (o == "claude-companion" || nn == "claude-companion") return "Ce projet est réservé.";
+        if (o == nn) return "";
+        string od = Path.Combine(ProjectsDir, o), nd = Path.Combine(ProjectsDir, nn);
+        if (!Directory.Exists(od)) return "Projet introuvable.";
+        if (Directory.Exists(nd)) return "Un projet « " + nn + " » existe déjà.";
+        try { Directory.Move(od, nd); }
+        catch (Exception ex) { Program.Log("Projet", "renommer " + o + " : " + ex.Message); return "Impossible de renommer : un fichier du projet est ouvert ou une tâche y travaille."; }
+        var a = Archived(); if (a.Contains(o)) { SetArchived(o, false); SetArchived(nn, true); }
+        MoveSessions(od, nd);
+        lock (sessionDirs) foreach (var k in new List<string>(sessionDirs.Keys)) if (string.Equals(sessionDirs[k], od, StringComparison.OrdinalIgnoreCase)) sessionDirs.Remove(k);
+        return "";
+    }
+    static string ClaudeProjDir(string path) {
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects", Regex.Replace(path, "[^A-Za-z0-9]", "-"));
+    }
+    static void MoveSessions(string oldDir, string newDir) {
+        string src = ClaudeProjDir(oldDir), dst = ClaudeProjDir(newDir);
+        try {
+            if (!Directory.Exists(src)) return;
+            if (!Directory.Exists(dst)) { Directory.Move(src, dst); return; }
+            foreach (var f in Directory.GetFiles(src)) { string t = Path.Combine(dst, Path.GetFileName(f)); if (!File.Exists(t)) File.Move(f, t); }
+        } catch (Exception ex) { Program.Log("Projet", "sessions " + src + " : " + ex.Message); }
+    }
+    // {all: tous les projets, arch: ceux qui sont archivés, org: organisation du menu}
     public static string ProjectsJson() {
         var all = ListProjects(); var a = Archived();
-        return new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "all", all }, { "arch", all.FindAll(a.Contains) } });
+        return new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "all", all }, { "arch", all.FindAll(a.Contains) }, { "org", ReadOrg() } });
     }
     public void PostProjects() { Post("projects\n" + ProjectsJson()); }
     // dossier où Claude travaille : le projet choisi, sinon le dossier des réglages
@@ -489,6 +530,15 @@ class ChatPanel : Form {
     }
     public void RefreshCalendars() { Calendars.Refresh(PostCalendars); }
 
+    // volet d écriture accompagnée : un seul à la fois ; la discussion se range pour laisser la place au document
+    AccompWindow accomp;
+    public void ShowAccomp(string id) {
+        if (InvokeRequired) { try { BeginInvoke((Action)(() => ShowAccomp(id))); } catch { } return; }
+        if (accomp != null && !accomp.IsDisposed) accomp.Close();
+        accomp = new AccompWindow(id); accomp.Show(); accomp.Activate();
+        if (!Pinned) Hide();
+    }
+
     public bool PickFolder(IWin32Window parent = null) {
         using (var d = new FolderBrowserDialog { SelectedPath = WorkDir, Description = "Dossier dans lequel Claude va travailler" }) {
             if (d.ShowDialog(parent ?? this) != DialogResult.OK) return false;
@@ -531,6 +581,25 @@ class ChatPanel : Form {
             }
             case "remindcancel": MyReminders.Cancel(m.Length > 13 ? m.Substring(13) : ""); break;
             case "calrefresh": RefreshCalendars(); break;
+            // ---- écriture accompagnée (Accomp.cs, Ecriture.cs) ----
+            case "accomplist": Post("accomplist\n" + new JavaScriptSerializer().Serialize(Seances.EnCours())); break;   // séances à reprendre
+            case "accompopen": if (parts.Length > 1) ShowAccomp(parts[1]); break;
+            case "accompconsigne": {                                // option B : consigne du squelette, envoyée par la page comme message discret
+                var f = parts.Length > 1 ? Ecriture.KindOf(parts[1]) : "";
+                if (f.Length > 0) Post("accompconsigne\n" + Ecriture.ConsigneSquelette(f, ""));
+                break;
+            }
+            case "accompseance": {                                  // réponse du squelette : bloc seance-bebene → séance enregistrée → volet ouvert
+                var kr = m.Substring(m.IndexOf('\n') + 1); int nl = kr.IndexOf('\n');   // accompseance\n<clé de la conversation>\n<réponse>
+                if (nl < 0) break;
+                string key = kr.Substring(0, nl), err; var s = Seances.FromReply(kr.Substring(nl + 1), out err);
+                if (s == null) { Post("accompko\n" + key + "\n" + err); break; }
+                var manque = new List<string>();
+                try { manque = Seances.Manquants(s); } catch (Exception ex) { Program.Log("Accompagnement", ex.Message); }
+                Post("accompok\n" + key + "\n" + s["titre"] + "\n" + string.Join(", ", manque.ToArray()));
+                ShowAccomp((string)s["id"]);
+                break;
+            }
             case "pin": Pinned = parts.Length > 1 && parts[1] == "1"; Settings.Set("Pinned", Pinned); break;
             case "sid": owner.SessionId = parts.Length > 1 ? parts[1] : ""; break;
             case "terminal": owner.OpenTerminal(true); break;
@@ -589,6 +658,27 @@ class ChatPanel : Form {
                 PostProjects();
                 break;
             }
+            case "projorg": SaveOrg(m.Length > 8 ? m.Substring(8) : ""); break;          // projorg\n<json>
+            case "projrename": {                                                // projrename\n<ancien>\n<nouveau>
+                string nn, err = RenameProject(parts.Length > 1 ? parts[1] : "", parts.Length > 2 ? parts[2] : "", out nn);
+                if (err.Length > 0) Post("projerr\n" + err);
+                else { if (Project == SafeName(parts[1])) Project = nn; Post("projrenamed\n" + SafeName(parts[1]) + "\n" + nn); }
+                PostProjects();
+                break;
+            }
+            case "projopen": {
+                string n = SafeName(parts.Length > 1 ? parts[1] : ""), d = Path.Combine(ProjectsDir, n);
+                if (n.Length > 0 && Directory.Exists(d)) try { Process.Start("explorer.exe", Util.Quote(d)); } catch { }
+                break;
+            }
+            case "projarch":                                                    // projarch\n<nom>\n1 | 0
+                SetArchived(parts.Length > 1 ? parts[1] : "", parts.Length > 2 && parts[2] == "1");
+                PostProjects(); break;
+            case "projdel": {
+                string n = DeleteProject(parts.Length > 1 ? parts[1] : "");
+                if (n.Length > 0) Post("projdeleted\n" + n);
+                PostProjects(); break;
+            }
             case "forget": Forget(parts.Length > 1 ? parts[1] : ""); break;
             case "notes": Post("notes\n" + Notes.Json()); break;
             case "notenew": Notes.New(); break;
@@ -600,6 +690,11 @@ class ChatPanel : Form {
             case "stop": StopRun(parts.Length > 1 ? parts[1] : ""); break;                       // stop\n<clé>
             case "drop": DropRun(parts.Length > 1 ? parts[1] : ""); break;                   // drop\n<clé> : conversation supprimée
             case "calm": Calm(parts.Length > 1 && parts[1].Length > 0 ? parts[1] : null); break;   // question / demande abandonnée
+            case "modelhint": {                            // modelhint\n<clé>\n<modèle>\n<effort> : imposé pour le PROCHAIN message de cette conversation
+                if (parts.Length > 3 && Regex.IsMatch(parts[2], "^[a-z0-9.-]+$") && (parts[3].Length == 0 || Array.IndexOf(Efforts, parts[3]) >= 0))
+                    lock (hints) hints[parts[1]] = new[] { parts[2], parts[3] };
+                break;
+            }
             case "send": {                                 // send\n<clé>\n<auto>\n<sid>\n<autorisés>\n<flash>\n<projet>\n<texte>
                 var sp = m.Split(new[] { '\n' }, 8);
                 if (sp.Length == 8) Send(sp[1], sp[7], sp[2] == "1", sp[3], sp[4], sp[5] == "1", sp[6]);
@@ -657,6 +752,45 @@ class ChatPanel : Form {
             new Dictionary<string, object> { { "matcher", "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell" }, { "hooks", new object[] { hook } } } } } } } };
         File.WriteAllText(js, new JavaScriptSerializer().Serialize(settings), new UTF8Encoding(false));
         return guardSettings = js;
+    }
+
+    // ---- équipe d agents ----
+    // Deux aides sur Haiku (rapide, bon marché) : le chercheur (web, dossiers) et le lecteur (longs documents). Ils lisent beaucoup
+    // et ne renvoient qu un résumé court : le modèle principal garde un contexte léger (moins de tokens à chaque tour, cache intact)
+    // et plusieurs aides travaillent en parallèle. Le gardien (hooks de --settings) s applique aussi à leurs outils.
+    const string TeamRule = " ÉQUIPE : tu as deux aides plus rapides et moins chers que toi, à lancer avec l'outil Agent : « chercheur » (recherche sur le web "
+        + "ou dans des dossiers de fichiers) et « lecteur » (extraire d'un ou plusieurs longs documents, PDF, cours, rapports, seulement ce qui répond à la question). "
+        + "Délègue quand il faut lire ou chercher BEAUCOUP (plusieurs pages web, plusieurs fichiers, un long PDF) : lance-les EN PARALLÈLE (plusieurs appels Agent dans le "
+        + "même message, un par sujet ou par document, avec une consigne précise : quoi chercher, où, pour quoi faire), puis fais toi-même la synthèse et la réponse. "
+        + "Ne délègue PAS une question simple, une lecture courte, une modification de fichier ni une décision : ce serait plus lent et plus cher. "
+        + "N'utilise pas d'autre type d'agent que ces deux-là.";
+    static string agentsFile;
+    public static string AgentsFile() {
+        if (agentsFile != null && File.Exists(agentsFile)) return agentsFile;
+        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeCompanion");
+        Directory.CreateDirectory(dir);
+        string commun = "Tu travailles pour un autre assistant qui rédigera la réponse finale : ton résultat n'est pas montré tel quel à l'utilisateur. "
+            + "Réponds en français. Ne crée, n'écris et ne modifie AUCUN fichier. Va vite : lance en parallèle les recherches ou lectures indépendantes. "
+            + "Ta réponse finale est COURTE et DENSE (300 mots au plus, en puces) : seulement les faits utiles à la consigne, chiffres et termes exacts, "
+            + "chaque point avec sa source. Si tu ne trouves pas, dis-le en une ligne. Pas d'introduction ni de conclusion.";
+        var agents = new Dictionary<string, object> {
+            { "chercheur", new Dictionary<string, object> {
+                { "description", "Recherche rapide et bon marché sur le web ou dans des dossiers de fichiers ; renvoie un résumé court avec les sources. À lancer à plusieurs en parallèle pour des sujets différents." },
+                { "model", "haiku" },
+                { "tools", new[] { "WebSearch", "WebFetch", "Read", "Grep", "Glob" } },
+                { "prompt", "Tu es le chercheur de l'équipe de Bébène. Cherche ce que demande la consigne (web : WebSearch puis WebFetch des 2 à 4 meilleures pages ; "
+                    + "fichiers : Glob et Grep d'abord, puis Read des seuls passages utiles). Source = URL ou chemin:ligne. " + commun } } },
+            { "lecteur", new Dictionary<string, object> {
+                { "description", "Lit un ou plusieurs longs documents (PDF, Word, cours, rapports, gros fichiers) et n'en extrait que ce qui répond à la consigne. Un lecteur par document, en parallèle." },
+                { "model", "haiku" },
+                { "tools", new[] { "Read", "Grep", "Glob", "Bash" } },
+                { "prompt", "Tu es le lecteur de l'équipe de Bébène. Lis le ou les documents indiqués. PDF : `pdftotext -layout \"fichier.pdf\" -` (sortie à l'écran, "
+                    + "jamais de fichier), ou Read avec les pages utiles seulement. Word : Read ou une commande qui affiche le texte. Bash sert UNIQUEMENT à lire. "
+                    + "Source = fichier et page ou section. " + commun } } },
+        };
+        string js = Path.Combine(dir, "agents.json");
+        File.WriteAllText(js, new JavaScriptSerializer().Serialize(agents), new UTF8Encoding(false));
+        return agentsFile = js;
     }
 
     // « Regarder l'écran » : capture de la fenêtre que l'utilisateur avait devant lui (même si la discussion la recouvre),
@@ -789,12 +923,14 @@ class ChatPanel : Form {
     // réponse rapide : une question simple, sans action ni fichier → Haiku (moins de quota) ; sinon le modèle choisi
     static readonly Regex Heavy = new Regex(@"(fai[st]|cr[ée]e|modifi|corrig|[ée]cri[st]|r[ée]dig|g[ée]n[èe]r|produi|ouvr|rang|d[ée]plac|supprim|rempli|install|code|script|fichier|dossier|document|excel|word|powerpoint|pdf|projet|analys|r[ée]sum|tradui|calcul|regard|[ée]cran|cliqu|cherch|trouv|mail|planifi|organis|compar|d[ée]taill|plan\b|rapport|pr[ée]sentation|tableau|\\|/|\.[a-z]{2,4}\b|```)", RegexOptions.IgnoreCase);
     static bool Simple(string t) { t = (t ?? "").Trim(); return t.Length > 0 && t.Length <= 160 && t.IndexOf('\n') < 0 && !Heavy.IsMatch(t); }
+    readonly Dictionary<string, string[]> hints = new Dictionary<string, string[]>();   // clé de conversation → {modèle, effort} pour le prochain message
     string PickModel(string text, string sid, Runner r) {
         string m = Settings.Str("Model", "");
         if (Regex.IsMatch(m, "^[a-z0-9.-]+$")) return m;                                   // modèle imposé dans les réglages
         if (!Settings.Bool("AutoModel", true)) return "";
         bool fresh = !Regex.IsMatch(sid ?? "", "^[0-9a-fA-F-]{36}$");
-        return Simple(text) && (fresh || (r != null && r.Lite)) ? "haiku" : "";            // une conversation passée au modèle normal y reste
+        // « default » écrit en clair : sinon la reprise (--resume) d une conversation commencée sur Haiku y restait pour tout (plan, document…)
+        return Simple(text) && (fresh || (r != null && r.Lite)) ? "haiku" : "default";
     }
 
     // effort de réflexion : celui des réglages (« medium » par défaut : nettement plus rapide, presque le même résultat) ;
@@ -817,6 +953,9 @@ class ChatPanel : Form {
         int busyN = 0; foreach (var x in runners.Values) if (x.Busy) busyN++;
         if (busyN >= MaxBusy) { PostDone(key, "-1", MaxBusy + " tâches tournent déjà en parallèle : attends qu'une se termine, ou arrête-en une."); return; }
         string model = PickModel(text, sessionId, r), effort = PickEffort(text, sessionId, r, model);
+        // étape connue de la page (écriture accompagnée : plan, squelette…) : modèle et effort choisis pour aller vite, sauf modèle imposé dans les réglages
+        string[] hint = null; lock (hints) if (hints.TryGetValue(key, out hint)) hints.Remove(key);
+        if (hint != null && !Regex.IsMatch(Settings.Str("Model", ""), "^[a-z0-9.-]+$")) { model = hint[0]; effort = model == "haiku" ? "" : hint[1]; }
         // Le contexte qui change (fenêtre active) va dans le MESSAGE, pas dans le prompt système :
         // un prompt système stable garde l'historique en cache → beaucoup moins de tokens à chaque échange.
         if (Companion.LastWindow.Length > 0)
@@ -931,6 +1070,8 @@ class ChatPanel : Form {
         };
         // Caveman (réponses concises) : en mode non interactif, il faut l'activer explicitement
         psi.EnvironmentVariables["CAVEMAN_DEFAULT_MODE"] = Settings.Bool("Caveman", true) ? "caveman" : "off";
+        // aides (agents) et commandes au premier plan : sinon Claude répond « j attends leurs résultats » et le tour finit avant eux
+        psi.EnvironmentVariables["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1";
         psi.EnvironmentVariables["BEBENE_SESSION"] = "1";                   // hook d archivage : projet seulement s il a été confirmé (dossier existant)
         var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
         string key = r.Key;
@@ -990,7 +1131,10 @@ class ChatPanel : Form {
         bool chrome = Settings.Bool("Chrome", true);
         if (chrome) args += " --chrome";                                     // pages web : extension Claude in Chrome
         if (Regex.IsMatch(model ?? "", "^[a-z0-9.-]+$")) args += " --model " + model;
-        args += " --append-system-prompt " + Util.Quote(Persona(flash, project, chrome).Replace("\r", " ").Replace("\n", " "));
+        // équipe d agents (réglage Agents) : recherche et lecture confiées à Haiku, en parallèle ; inutile si Claude est déjà Haiku
+        bool team = Settings.Bool("Agents", true) && model != "haiku";
+        if (team) args += " --agents " + Util.Quote(AgentsFile());
+        args += " --append-system-prompt " + Util.Quote((Persona(flash, project, chrome) + (team ? TeamRule : "")).Replace("\r", " ").Replace("\n", " "));
         args += " --settings " + Util.Quote(GuardSettings());                // gardien : pas de modification de Bébène par lui-même
         return args;
     }

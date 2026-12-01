@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Bébène · accompagnement</title>
+<style>
+/* Volet d écriture accompagnée : une idée à la fois, le texte de l utilisateur inséré mot pour mot au repère ✍ du document */
+:root { --bg: #18181b; --surface: #232328; --raised: #2e2e35; --line: rgba(255,255,255,.08); --text: #ececef; --muted: #8d8d97;
+  --accent: #d97757; --accent-2: #eb9a78; --ok: #6cc28a; --warn: #e8b04f; --bad: #e8504a; }
+body.light { --bg: #f7f6f3; --surface: #ffffff; --raised: #efede8; --line: rgba(0,0,0,.09); --text: #1f1f22; --muted: #6d6d75; --accent-2: #c4643f; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13.5px/1.5 "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+header { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+#titre { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prog { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.track { flex: 1; height: 5px; border-radius: 4px; background: var(--raised); overflow: hidden; }
+.fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s; }
+#dots { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 9px; }
+#dots button { width: 22px; height: 6px; border-radius: 3px; background: var(--raised); }
+#dots button.fait { background: var(--ok); }
+#dots button.cur { outline: 1.5px solid var(--accent-2); outline-offset: 1px; }
+main { flex: 1; overflow-y: auto; padding: 14px 16px 8px; }
+.banner { background: rgba(232,176,79,.12); border: 1px solid rgba(232,176,79,.35); border-radius: 10px; padding: 9px 11px; margin-bottom: 12px; font-size: 12.5px; }
+.banner button { color: var(--warn); font-weight: 600; margin-left: 4px; }
+.sec { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+.idh { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 10px; }
+.idh b { color: var(--accent-2); font-size: 15px; }
+.idh span { font-size: 14px; font-weight: 600; }
+.kw { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.kw span { padding: 3px 9px; border-radius: 20px; background: var(--raised); font-size: 12.5px; transition: background .2s, color .2s; }
+.kw span.ok { background: rgba(108,194,138,.18); color: var(--ok); }
+.kw span.ok::before { content: "✓ "; }
+.aide { margin-bottom: 12px; }
+.aide .lvl { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; margin-bottom: 6px; font-size: 13px; }
+.aide .lvl i { display: block; font-style: normal; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+.aide pre { white-space: pre-wrap; font: 12px/1.45 Consolas, monospace; color: var(--muted); }
+#plus { color: var(--accent-2); font-size: 12.5px; padding: 2px 0; }
+textarea { width: 100%; min-height: 150px; resize: vertical; background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  border-radius: 12px; padding: 11px 12px; font: 14px/1.55 "Segoe UI", system-ui, sans-serif; outline: none; }
+textarea:focus { border-color: rgba(217,119,87,.55); }
+textarea[readonly] { opacity: .75; }
+.info { color: var(--muted); font-size: 12px; margin-top: 6px; min-height: 18px; }
+#rem { margin-top: 8px; }
+#rem div { border-left: 3px solid var(--warn); padding: 4px 10px; margin-bottom: 6px; font-size: 12.5px; background: var(--surface); border-radius: 0 8px 8px 0; }
+#rem div.ok { border-color: var(--ok); }
+#rem div.err { border-color: var(--bad); }
+footer { display: flex; gap: 8px; align-items: center; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+footer .nav { padding: 7px 10px; border-radius: 9px; background: var(--raised); font-size: 15px; line-height: 1; }
+footer .nav:disabled { opacity: .35; cursor: default; }
+.grow { flex: 1; }
+#verif, #redige { padding: 8px 12px; border-radius: 10px; background: var(--raised); }
+#ins { padding: 8px 14px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; }
+#ins:disabled, #verif:disabled, #redige:disabled { opacity: .45; cursor: default; }
+#ins small { font-weight: 400; opacity: .8; margin-left: 4px; }
+.fin { text-align: center; padding: 30px 10px; }
+.fin b { display: block; font-size: 17px; margin-bottom: 6px; }
+.fin p { color: var(--muted); }
+.act { padding: 9px 18px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; margin-top: 6px; }
+.act.ghost { background: var(--raised); color: var(--text); font-weight: 400; }
+.bilan { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+.am { display: flex; gap: 10px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; font-size: 12.5px; cursor: pointer; }
+.am input { margin-top: 3px; accent-color: var(--ok); }
+.am em { font-style: normal; color: var(--muted); font-size: 11px; }
+.am.fait { opacity: .55; }
+.am.fait b { text-decoration: line-through; }
+.list button { display: block; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; margin-bottom: 8px; }
+.list small { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div id="titre">Écriture accompagnée</div>
+  <div class="prog"><div class="track"><div class="fill" id="fill"></div></div><span id="cpt"></span></div>
+  <div id="dots"></div>
+</header>
+<main id="main"></main>
+<footer id="foot">
+  <button class="nav" id="prev" title="Idée précédente">‹</button>
+  <button class="nav" id="next" title="Idée suivante">›</button>
+  <span class="grow"></span>
+  <button id="redige" title="Bébène rédige ce passage à ta place ; si tu as commencé, il garde ton texte et le complète. Tu relis, puis Insérer.">✨ Écris-le</button>
+  <button id="verif" title="Bébène relit le fond (erreurs, idée manquante), sans réécrire">Vérifier</button>
+  <button id="ins" title="Insère ton texte tel quel dans le document">Insérer<small>Ctrl ↵</small></button>
+</footer>
+<script>
+const $ = s => document.querySelector(s);
+const post = m => { try { chrome.webview.postMessage(m); } catch (e) {} };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let S = null, cur = 0, vue = false, again = [], niveau = {}, rem = {}, busy = {}, redac = {};   // redac : passages que Bébène est en train d écrire
+const ID = () => S.idees[cur];
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+// mot-clé présent : chaque mot significatif (≥ 4 lettres, ou un nombre) trouvé, ou le mot-clé entier ; tolère les accents et les pluriels
+// (« 100-300 kHz » est reconnu dans « entre 100 et 300 kHz »)
+function kwOk(k, t) {
+  const nt = norm(t), mots = norm(k).split(/[^a-z0-9]+/).filter(w => w.length >= 4 || /^\d+$/.test(w));
+  if (!mots.length) return nt.includes(norm(k));
+  return mots.every(w => nt.includes(w.length > 5 ? w.slice(0, w.length - 1) : w));
+}
+function faites() { return S.idees.filter(i => i.fait).length; }
+
+function show() {
+  if (!S) return;
+  $('#titre').textContent = S.titre || 'Écriture accompagnée';
+  const n = faites(), t = S.idees.length;
+  $('#fill').style.width = (100 * n / t) + '%';
+  $('#cpt').textContent = n + ' / ' + t;
+  $('#dots').innerHTML = S.idees.map((i, k) => `<button class="${i.fait ? 'fait' : ''} ${k === cur ? 'cur' : ''}" data-k="${k}" title="${esc(i.id + ' · ' + (i.idee || ''))}"></button>`).join('');
+  if (n === t && !vue) return fin();                  // tout rédigé : écran de fin, sauf si on revoit un passage (points, ‹ ›)
+  const i = ID(), lv = niveau[i.id] || 0, txt = i.fait ? i.texte : (i.brouillon || '');
+  const aides = [['Idée', i.idee], ['Structure', i.structure], ['Exemple (dernier recours)', i.exemple]].filter(a => a[1]);
+  let h = '';
+  if (again.length) h += `<div class="banner">${again.length} passage${again.length > 1 ? 's' : ''} perdu${again.length > 1 ? 's' : ''} (document fermé sans enregistrer) : ton texte est gardé.<button id="reins">Réinsérer</button></div>`;
+  h += `<div class="sec">${esc(i.section || '')}</div><div class="idh"><b>${esc(i.id)}</b><span>${i.fait ? 'Inséré ✓' : 'À toi d’écrire'}</span></div>`;
+  h += `<div class="kw" id="kw">${(i.motsCles || []).map(k => `<span data-k="${esc(k)}">${esc(k)}</span>`).join('')}</div>`;
+  h += '<div class="aide">' + aides.slice(0, lv).map(a => `<div class="lvl"><i>${a[0]}</i>${esc(a[1])}</div>`).join('');
+  if (lv >= aides.length && i.schema) h += `<div class="lvl"><i>Schéma</i><pre>${esc(i.schema)}</pre></div>`;
+  if (lv < aides.length && !i.fait) h += `<button id="plus">💡 ${lv ? 'Encore plus d’aide' : 'Plus d’aide'}</button>`;
+  h += '</div>';
+  h += `<textarea id="ta" placeholder="Écris ta version, avec tes mots…" ${i.fait ? 'readonly' : ''}>${esc(txt)}</textarea>`;
+  h += `<div class="info" id="info">${i.fait ? 'Déjà dans le document : pour le changer, modifie-le directement dans le document.' : ''}</div><div id="rem"></div>`;
+  $('#main').innerHTML = h;
+  $('#foot').hidden = false;
+  $('#prev').disabled = cur === 0; $('#next').disabled = cur === t - 1 && n < t;   // tout rédigé : › après le dernier revient à la fin
+  $('#ins').disabled = $('#verif').disabled = i.fait || !!busy[i.id];
+  $('#redige').disabled = i.fait || !!busy[i.id] || !!redac[i.id];
+  showRem(); live();
+  if (!i.fait) { const ta = $('#ta'); ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; }
+}
+// Fin : relecture globale (Sonnet) → bilan + améliorations à cocher, que l utilisateur applique lui-même dans le document
+let relisant = false;
+function fin() {
+  $('#foot').hidden = true;
+  const R = S.relecture;
+  let h = `<div class="fin"><b>Tout est rédigé ✓</b><p>${S.idees.length} idées insérées dans le document.</p></div>`;
+  if (relisant) h += '<div class="info" style="text-align:center">Bébène relit tout le document… (environ 30 s)</div>';
+  else if (R && R.err) h += `<div id="rem"><div class="err">${esc(R.err)}</div></div><div style="text-align:center"><button class="act" id="relire">Réessayer</button></div>`;
+  else if (!R) h += '<div style="text-align:center"><button class="act" id="relire">Relecture finale</button><p class="info">Bébène relit l’ensemble et te propose des améliorations. C’est toi qui les fais.</p></div>';
+  else {
+    const L = R.ameliorations || [], n = L.filter(a => a.fait).length;
+    h += `<div class="bilan">${esc(R.bilan || '')}</div><div class="sec" style="margin:12px 0 6px">Améliorations · ${n} / ${L.length} faites</div>`;
+    h += L.map((a, k) => `<label class="am ${a.fait ? 'fait' : ''}"><input type="checkbox" data-am="${k}" ${a.fait ? 'checked' : ''}><span><b>${esc(a.titre)}</b> <em>${esc(a.type || '')}${a.idee ? ' · ' + esc(a.idee) : ''}</em><br>${esc(a.conseil)}</span></label>`).join('');
+    if (!L.length) h += '<p class="info">Rien à améliorer, beau travail.</p>';
+    h += '<div style="text-align:center;margin-top:12px"><button class="act ghost" id="relire">Relire à nouveau</button></div>';
+  }
+  $('#main').innerHTML = h;
+}
+document.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.am; if (k === undefined) return;
+  S.relecture.ameliorations[+k].fait = e.target.checked; post('amelio\n' + k + '\n' + (e.target.checked ? 1 : 0)); fin();
+});
+function showRem() {
+  const r = rem[ID().id], el = $('#rem'); if (!el) return;
+  if (!r) { el.innerHTML = ''; return; }
+  if (r.wait) { el.innerHTML = '<div>Bébène relit…</div>'; return; }
+  if (r.err) { el.innerHTML = `<div class="err">${esc(r.err)}</div>`; return; }
+  el.innerHTML = r.ok && !(r.remarques || []).length ? '<div class="ok">Le fond est juste ✓</div>' : (r.remarques || []).map(x => `<div>${esc(x)}</div>`).join('');
+}
+// contrôle local, sans IA : mots-clés trouvés dans le texte
+function live() {
+  const ta = $('#ta'); if (!ta) return;
+  const t = ta.value; let ok = 0;
+  document.querySelectorAll('#kw span').forEach(s => { const y = kwOk(s.dataset.k, t); s.classList.toggle('ok', y); if (y) ok++; });
+  const i = ID(), tot = (i.motsCles || []).length;
+  if (!i.fait) $('#info').textContent = t.trim() ? (tot ? ok + ' / ' + tot + ' mots-clés' : '') : '';
+}
+let saveT = null;
+document.addEventListener('input', e => {
+  if (e.target.id !== 'ta') return;
+  const i = ID(); i.brouillon = e.target.value; live();
+  clearTimeout(saveT); saveT = setTimeout(() => post('brouillon\n' + i.id + '\n' + i.brouillon), 700);   // gardé dans la séance : rien de perdu si on ferme
+});
+function go(k) { const all = faites() === S.idees.length; if (k < 0 || (k >= S.idees.length && !all)) return; if (k >= S.idees.length) { vue = false; return show(); } vue = all; cur = k; show(); }
+function nextTodo(from) { for (let k = from + 1; k < S.idees.length; k++) if (!S.idees[k].fait) return k; for (let k = 0; k < S.idees.length; k++) if (!S.idees[k].fait) return k; return from; }
+function inserer() {
+  const i = ID(), t = ($('#ta') || {}).value || '';
+  if (i.fait || busy[i.id]) return;
+  if (!t.trim()) { $('#info').textContent = 'Écris d’abord ton passage.'; return; }
+  busy[i.id] = true; $('#ins').disabled = $('#verif').disabled = true; $('#info').textContent = 'Insertion dans le document…';
+  post('inserer\n' + i.id + '\n' + t);
+}
+// ✨ Écris-le : Bébène rédige le passage (en reprenant ce qui est déjà écrit) ; le texte arrive dans la zone, à relire avant Insérer
+function rediger() {
+  const i = ID(); if (i.fait || busy[i.id] || redac[i.id]) return;
+  const t = ($('#ta') || {}).value || '';
+  redac[i.id] = true; $('#redige').disabled = true;
+  $('#info').textContent = t.trim() ? 'Bébène reprend ton texte et le complète…' : 'Bébène écrit ce passage…';
+  post('rediger\n' + i.id + '\n' + t);
+}
+function verifier() {
+  const i = ID(), t = ($('#ta') || {}).value || '';
+  if (i.fait || !t.trim() || (rem[i.id] && rem[i.id].wait)) return;
+  rem[i.id] = { wait: true }; showRem();
+  post('verifier\n' + i.id + '\n' + t);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.k !== undefined && b.parentElement.id === 'dots') go(+b.dataset.k);
+  else if (b.id === 'prev') go(cur - 1);
+  else if (b.id === 'next') go(cur + 1);
+  else if (b.id === 'plus') { niveau[ID().id] = (niveau[ID().id] || 0) + 1; const v = $('#ta').value; ID().brouillon = v; show(); }
+  else if (b.id === 'ins') inserer();
+  else if (b.id === 'verif') verifier();
+  else if (b.id === 'redige') rediger();
+  else if (b.id === 'reins') { b.disabled = true; post('reinserer'); }
+  else if (b.id === 'relire') { relisant = true; fin(); post('relire'); }
+  else if (b.dataset.open) post('ouvrir\n' + b.dataset.open);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); inserer(); }
+  else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); go(cur + 1); }
+  else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); go(cur - 1); }
+});
+function liste(l) {
+  $('#titre').textContent = 'Reprendre une séance';
+  $('#foot').hidden = true;
+  $('#main').innerHTML = l.length ? '<div class="list">' + l.map(s => `<button data-open="${esc(s.id)}"><b>${esc(s.titre)}</b><br><small>${s.total - s.reste} / ${s.total} idées · ${esc(s.chemin ? s.chemin.split(/[\\/]/).pop() : 'mail')}</small></button>`).join('') + '</div>'
+    : '<div class="fin"><p>Aucune séance en cours.</p></div>';
+}
+chrome.webview.addEventListener('message', ev => {
+  const m = String(ev.data), p = m.split('\n'), k = p[0];
+  if (k === 'seance') { const d = JSON.parse(m.slice(7)); S = d.seance; again = d.again || []; cur = nextTodo(-1); if (S.idees[cur] && S.idees[cur].fait) cur = 0; show(); }
+  else if (k === 'seances') liste(JSON.parse(m.slice(8)));
+  else if (k === 'theme') document.body.classList.toggle('light', p[1] === 'light');
+  else if (k === 'insere') {                                 // insere\n<id>\n<erreur ou vide>\n<texte>
+    const i = S.idees.find(x => x.id === p[1]); delete busy[p[1]];
+    if (!i) return;
+    if (p[2]) { if (ID() === i) { $('#info').textContent = 'Pas inséré : ' + p[2]; $('#ins').disabled = $('#verif').disabled = false; } return; }
+    i.fait = true; i.texte = p.slice(3).join('\n'); i.brouillon = '';
+    again = again.filter(x => x !== i.id);
+    if (ID() === i) cur = nextTodo(cur);
+    show();
+  }
+  else if (k === 'reinsere') { again = JSON.parse(p[1]); const d = JSON.parse(p[2]); S.idees.forEach(i => { if (d.includes(i.id)) i.fait = true; }); show(); }
+  else if (k === 'relu') { relisant = false; try { S.relecture = JSON.parse(m.slice(5)); } catch (e) { S.relecture = { err: 'Réponse illisible, réessaie.' }; } if (faites() === S.idees.length) fin(); }
+  else if (k === 'redige') {                                 // redige\n<id>\n{"texte"} ou {"err"}
+    const i = S.idees.find(x => x.id === p[1]); delete redac[p[1]]; if (!i) return;
+    let r; try { r = JSON.parse(p.slice(2).join('\n')); } catch (e) { r = { err: 'Réponse illisible, réessaie.' }; }
+    if (r.texte && !i.fait) { i.brouillon = String(r.texte).trim(); post('brouillon\n' + i.id + '\n' + i.brouillon); }
+    if (ID() === i) {
+      show();
+      if (r.texte) $('#info').textContent = '✨ Texte de Bébène : relis-le, modifie ce que tu veux, puis Insérer.';
+      else $('#info').textContent = 'Pas écrit : ' + (r.err || 'réessaie.');
+    }
+  }
+  else if (k === 'verif') { let r; try { r = JSON.parse(p.slice(2).join('\n')); } catch (e) { r = { err: 'Réponse illisible, réessaie.' }; } rem[p[1]] = r; if (ID().id === p[1]) showRem(); }
+});
+post('ready');
+</script>
+</body>
+</html>

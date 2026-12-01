@@ -130,6 +130,33 @@ static class Setup {
         foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
     }
 
+    // Icône changée (nouvelle version, icône refaite) : Windows garde l ancienne en cache (menu Démarrer, applis proposées, recherche)
+    // tant que le raccourci ne change pas. Au lancement, si bebene.ico a changé : raccourci réécrit + cache d icônes rafraîchi.
+    [DllImport("shell32.dll")] static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern void SHChangeNotify(int e, uint f, string a, IntPtr b);
+    public static void RefreshIcon() {
+        try {
+            string ico = Path.Combine(AppDir, "bebene.ico");
+            if (!File.Exists(ico)) return;
+            string h;
+            using (var md5 = System.Security.Cryptography.MD5.Create()) h = BitConverter.ToString(md5.ComputeHash(File.ReadAllBytes(ico))).Replace("-", "");
+            if (Settings.Str("IconHash", "") == h) return;
+            if (File.Exists(StartMenuLnk)) {
+                dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                dynamic l = sh.CreateShortcut(StartMenuLnk);
+                string exe = l.TargetPath;
+                if (!string.IsNullOrEmpty(exe) && string.Equals(Path.GetDirectoryName(exe), AppDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) {
+                    l.IconLocation = ico + ",0"; l.Save();
+                    File.SetLastWriteTime(StartMenuLnk, DateTime.Now);
+                    SHChangeNotify(0x00002000, 0x0005, StartMenuLnk, IntPtr.Zero);   // SHCNE_UPDATEITEM, SHCNF_PATHW
+                }
+            }
+            SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);                  // SHCNE_ASSOCCHANGED : l Explorateur relit les icônes
+            try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "ie4uinit.exe"), "-show") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
+            Settings.Set("IconHash", h);
+        } catch (Exception ex) { Program.Log("Icône", ex.Message); }
+    }
+
     // Copie Bébène dans %USERPROFILE%\ClaudeCompanion, raccourci du menu Démarrer, démarrage avec Windows, puis relance depuis là
     static string InstallHere() {
         try {

@@ -24,7 +24,7 @@ if (-not (Test-Path "$lib\lib\net462\Microsoft.Web.WebView2.WinForms.dll")) {
     Remove-Item $zip -Force
 }
 Copy-Item "$lib\lib\net462\Microsoft.Web.WebView2.Core.dll", "$lib\lib\net462\Microsoft.Web.WebView2.WinForms.dll", "$lib\runtimes\win-x64\native\WebView2Loader.dll" $Out -Force
-Copy-Item "$src\ui.html", "$src\settings.html", "$src\fonctions.json" $Out -Force
+Copy-Item "$src\ui.html", "$src\settings.html", "$src\accomp.html", "$src\fonctions.json" $Out -Force
 
 # Icône : assets\icone-bebene.png en plusieurs tailles (nette partout : barre des tâches, menu Démarrer, notifications)
 $srcImg = [Drawing.Image]::FromFile("$src\assets\icone-bebene.png")
