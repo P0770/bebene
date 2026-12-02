@@ -22,7 +22,7 @@ cd bebene
 
 Bon à savoir :
 - **Tes réglages, conversations et calendriers ne dépendent pas du code** : ils sont dans le registre (`HKCU\Software\ClaudeCompanion`) et dans `%LOCALAPPDATA%\ClaudeCompanion`. Recompiler ne les efface pas.
-- **Mises à jour officielles** : Bébène compare sa version (`Version` dans `Companion.cs`) avec la dernière Release de `P0770/bebene`. Si tu as modifié ta copie, une mise à jour officielle la **remplacerait** : ne clique pas sur « Mettre à jour », ou garde un numéro de version plus grand que l'officiel dans ta copie.
+- **Mises à jour officielles** : Bébène compare sa version (`Version` dans `Program.cs`) avec la dernière Release de `P0770/bebene`. Si tu as modifié ta copie, une mise à jour officielle la **remplacerait** : ne clique pas sur « Mettre à jour », ou garde un numéro de version plus grand que l'officiel dans ta copie.
 - Bébène ne peut pas se modifier lui-même depuis ses conversations (verrou de sécurité) : fais tes changements avec Claude Code dans le terminal ou ton éditeur.
 
 ## Proposer un changement au projet officiel

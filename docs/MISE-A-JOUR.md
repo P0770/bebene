@@ -32,7 +32,7 @@ Ou depuis Bébène : Réglages → **Ouvrir Claude Code**, puis `cd` vers le dos
 ### 2. Demander la modification
 
 Exemple : *« Ajoute à Bébène une animation quand il éternue »*.
-Claude Code modifie `Companion.cs`, `ui.html`, `settings.html`…
+Claude Code modifie `Companion.cs`, `Discussion.cs`, `ui.html`, `settings.html`…
 
 ### 3. Tester
 
@@ -59,7 +59,7 @@ Compile dans `%USERPROFILE%\ClaudeCompanion` et relance Bébène. Des modes de t
 
 ### 4. Changer le numéro de version (seulement pour une nouvelle Release)
 
-Dans `Companion.cs`, **les deux lignes** :
+Dans `Program.cs`, **les deux lignes** :
 
 ```csharp
 [assembly: System.Reflection.AssemblyVersion("1.31.0.0")]

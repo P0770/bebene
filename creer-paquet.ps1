@@ -13,7 +13,7 @@ $hub = Split-Path (Split-Path $src -Parent) -Parent          # ...\ClaudeHub
 $exe = Join-Path $app 'ClaudeCompanion.exe'
 if (-not (Test-Path $exe)) { throw "Bébène n'est pas compilé dans $app : lance d'abord build.ps1" }
 
-$version = (Select-String -Path "$src\Companion.cs" -Pattern 'public const string Version = "([^"]+)"').Matches[0].Groups[1].Value
+$version = (Select-String -Path "$src\Program.cs" -Pattern 'public const string Version = "([^"]+)"').Matches[0].Groups[1].Value
 $stage = Join-Path $env:TEMP ('bebene-paquet-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $stage | Out-Null
 $u8 = New-Object Text.UTF8Encoding $false

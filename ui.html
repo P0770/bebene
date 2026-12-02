@@ -146,6 +146,12 @@ kbd { font: 11px "Segoe UI", sans-serif; background: var(--raised); border-radiu
 /* écriture accompagnée : cartes « mode accompagnement » et « plan prêt » ; le bloc technique seance-bebene reste caché */
 .md pre:has(code.language-seance-bebene) { display: none; }
 html[data-os="mac"] #acc { display: none; }
+html[data-os="mac"] #carnet { display: none; }
+#carnet.on { color: #7bc67e; }
+.carnetcard .accres.sel { background: rgba(123,198,126,.12); }
+.carnetcard .cin { width: 100%; margin-top: 4px; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(var(--ov),.18); background: transparent; color: inherit; font: inherit; }
+.carnetcard .ab .cin { margin-top: 0; }
+.note .copen2 { margin-left: 6px; }
 .accopt, .accres { cursor: pointer; border-radius: 10px; padding: 6px; margin-left: -6px; transition: background .15s; }
 .accopt:hover, .accres:hover { background: rgba(var(--ov),.06); }
 .accf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0 4px; }
@@ -179,6 +185,7 @@ html[data-os="mac"] #acc { display: none; }
 .ask .done { margin-top: 6px; color: var(--muted); }
 .ask.ready { border-color: rgba(123,198,126,.45); background: rgba(123,198,126,.06); }
 .ask.ready .ah span:first-child { color: #7bc67e; }
+html[data-os=mac] .ask.ready .acc { display: none; }
 .ask .rb { display: flex; gap: 8px; margin-top: 9px; flex-wrap: wrap; }
 .ask .rb .go { background: linear-gradient(135deg, #e8906d, #c75f3e); border-color: transparent; color: #fff; font-weight: 600; text-align: center; }
 .approve button { font: inherit; font-size: 13px; border-radius: 9px; padding: 6px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--raised); color: var(--text); }
@@ -722,6 +729,9 @@ textarea#input { overflow-y: hidden; line-height: 1.5; min-height: 0; height: 31
     <button class="icon-btn" id="acc" title="Écriture accompagnée : tu rédiges toi-même, Bébène te guide passage par passage">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h7"/><path d="M15.5 4.5l4 4L10 18l-5 1 1-5z"/><path d="M18 2.5l.4 1.1 1.1.4-1.1.4-.4 1.1-.4-1.1-1.1-.4 1.1-.4z"/></svg>
     </button>
+    <button class="icon-btn" id="carnet" title="Carnet de bord : un document qui recense les échanges du projet, au fil de la discussion">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5z"/><path d="M8 3.5v17"/><path d="M11 8h5M11 11.5h5M11 15h3"/></svg>
+    </button>
     <button class="icon-btn" id="new" title="Nouvelle conversation">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
     </button>
@@ -1119,7 +1129,7 @@ function takeQuestion(t) {
   if (ask && !ask.choix.length) ask.autre = true;                       // info libre : seulement le champ
   let ready = null;
   const text2 = text.replace(/```bebene-pret\s*([\s\S]*?)```/g, (m, j) => {
-    try { const o = JSON.parse(j.trim()); ready = { quoi: String((o && o.quoi) || 'le fichier') }; } catch { ready = { quoi: 'le fichier' }; }
+    try { const o = JSON.parse(j.trim()); ready = { quoi: String((o && o.quoi) || 'le fichier'), format: String((o && o.format) || '') }; } catch { ready = { quoi: 'le fichier', format: '' }; }
     return '';
   });
   let hand = null;                                                      // besoin de la souris / du clavier, ou de voir un écran
@@ -1259,12 +1269,22 @@ function showReady(r) {
   const card = el('ask ready', '');
   card.dataset.r = JSON.stringify(r);
   card.innerHTML = '<div class="ah"><span>✓</span><span>Plan prêt · ' + esc(r.quoi) + '</span></div><div class="ab"><div class="rb">'
-    + '<button class="go">📄 Produire le fichier</button><button class="adj">✏️ Ajuster le plan</button></div></div>';
+    + '<button class="go">📄 Produire le fichier</button>'
+    // document à rédiger (Word, LaTeX, PowerPoint, mail) : l écriture accompagnée est proposée d office, sans passer par le bouton ✍️
+    + (ACC_FMT[r.format] && !flash ? '<button class="acc">✍️ Je rédige, Bébène m’accompagne · ' + ACC_FMT[r.format] + '</button>' : '')
+    + '<button class="adj">✏️ Ajuster le plan</button></div></div>';
   bindReady(card); scroll();
 }
 function bindReady(card) {
   const done = t => { card.querySelector('.ab').outerHTML = '<div class="done">' + t + '</div>'; };
   card.querySelector('.go').onclick = () => { if (busy || compacting) return; done('→ Production lancée'); submit('Le plan est bon : produis le fichier maintenant.'); };
+  const acc = card.querySelector('.acc');
+  if (acc) acc.onclick = () => {
+    if (busy || compacting || flash) return;
+    const f = (JSON.parse(card.dataset.r || '{}').format) || store.get('accFmt', 'word'); if (!ACC_FMT[f]) return;
+    store.set('accFmt', f); done('✍️ Je rédige, Bébène m’accompagne · ' + ACC_FMT[f]);
+    accSkel.add(rkey); post('accompconsigne\n' + f);                  // même suite que l option B de la carte du plan : squelette puis volet
+  };
   card.querySelector('.adj').onclick = () => { done('→ Plan à ajuster'); input.placeholder = 'Ce que tu veux changer dans le plan…'; input.focus(); };
 }
 function reviveAsks() {
@@ -1437,6 +1457,7 @@ function submit(text, allowed, silent, noDraft) {
   } else if (!turn) turn = { req: text, files: [], todos: null, acts: 0 };
   log.querySelectorAll('.ask .ab').forEach(b => { b.outerHTML = '<div class="done">→ Répondu par message</div>'; });   // question ou plan sans clic : un nouveau message la ferme
   log.querySelectorAll('.note.resume').forEach(n => n.remove());       // nouveau tour : l'ancien « Reprendre » n'a plus lieu d'être
+  if (!silent) carnetQ.set(rkey, text);                               // l échange partira au carnet de bord à la fin du tour
   if (!silent) { input.value = ''; store.set('draftText', ''); autosize(); el('msg user', esc(text)); decorate(); }
   cur = el('msg bot', '<div class="typing"><span></span><span></span><span></span></div>');
   busy = true; gotResult = false; denials = []; pendingAsk = null; pendingReady = null; pendingHand = null; pgStart(cur); refresh(); scroll();
@@ -1586,7 +1607,7 @@ function tidyAll() {
   log.querySelectorAll('.msg.bot').forEach(m => { if (m !== cur) tidyTurn(m); });
   log.querySelectorAll('.pgo').forEach(m => { if (m !== cur) { m.classList.remove('pgo'); m.querySelectorAll(':scope > .pgb').forEach(x => x.remove()); } });   // barre de progression enregistrée en cours de route
   log.querySelectorAll('.note.heavy, .note.resume').forEach(n => n.remove());   // alerte « conversation lourde », « Reprendre » : son bouton ne survit pas au rechargement
-  log.querySelectorAll('.acccard:not(.done), .accplan:not(.done)').forEach(n => n.remove());   // cartes d accompagnement sans réponse : bouton ✍️ pour recommencer
+  log.querySelectorAll('.acccard:not(.done), .accplan:not(.done), .carnetcard:not(.done)').forEach(n => n.remove());   // cartes d accompagnement sans réponse : bouton ✍️ pour recommencer
 }
 function finish(code, err) {
   if (live) liveEnd(liveCut(liveText));                               // arrêté en pleine écriture : on garde ce qui est arrivé
@@ -1619,6 +1640,7 @@ function finish(code, err) {
   }
   if (code === '0' && !compacting && !flash && lastCtx > HEAVY_CTX) heavyNote();
   accAfter(code, lastTxt);
+  carnetAfter(code, lastTxt);
   if (conv && inBg) { conv.attn = kind; persist(); }                  // pastille dans l'historique jusqu'à ce qu'on la rouvre (après save : la conversation existe)
   if (code !== '-1') post('notify\n' + kind + '\n' + (inBg ? 0 : 1) + '\n' + rkey + '\n' + (flash ? 'Flash' : conv && conv.title ? conv.title : 'Nouvelle conversation'));
 }
@@ -1684,6 +1706,63 @@ function accAfter(code, txt) {                                       // appelé 
   else if (accPlan.has(rkey)) accChoice();
 }
 
+
+// ---- Carnet de bord 📓 : document du projet (ou d une étude) complété après chaque échange par Bébène (Carnet.cs) ----
+// conv.carnet : absent = défaut (carnet du projet s il existe), '*' = carnet du projet, '-' = ne pas noter, sinon nom de l étude
+const carnetQ = new Map(), CARNETS = {};                           // question posée par conversation ; projet → {existe, etudes}
+let nextCarnet;                                                     // choix fait avant le 1er message (la conversation n existe pas encore)
+const carnetOf = () => conv && conv.carnet !== undefined ? conv.carnet : nextCarnet;
+function carnetBtn() {
+  const c = carnetOf(), info = CARNETS[project];
+  const on = !flash && !!project && c !== '-' && (c === '*' || (c && c !== '?') || !!(info && info.existe));
+  $('#carnet').classList.toggle('on', on);
+  $('#carnet').title = on ? 'Carnet de bord : cette conversation alimente ' + (c && c !== '*' ? 'l’étude « ' + c + ' »' : 'le carnet du projet') : 'Carnet de bord : un document qui recense les échanges du projet, au fil de la discussion';
+}
+function carnetAfter(code, txt) {                                    // appelé par finish() : l échange part au carnet, en fond
+  if (code !== '0' || flash || !conv || !conv.project) return;
+  const q = carnetQ.get(rkey); carnetQ.delete(rkey);
+  if (!q || !txt || !txt.trim()) return;
+  if (conv.carnet === undefined && nextCarnet !== undefined) { conv.carnet = nextCarnet; nextCarnet = undefined; persist(); }
+  const c = conv.carnet === undefined ? '?' : conv.carnet;
+  if (c === '-') return;
+  post('carnet\n' + rkey + '\n' + conv.project + '\n' + c + '\n' + JSON.stringify({ q, a: txt, t: conv.title || '' }));
+}
+function carnetStart() {
+  if (flash) { el('note', '📓 Le carnet ne marche pas en Flash : rien n’y est enregistré.'); scroll(); return; }
+  if (!project) { el('note', '📓 Le carnet vit dans un projet : range d’abord cette conversation dans un projet (Ctrl K).'); scroll(); return; }
+  log.querySelectorAll('.carnetcard:not(.done)').forEach(c => c.remove());
+  el('approve carnetcard', '<div class="ah">📓 Carnet de bord · ' + esc(project) + '</div><div class="cl">…</div>');
+  post('carnetlist\n' + project); scroll();
+}
+function carnetRender() {
+  const card = log.querySelector('.carnetcard:not(.done)'), info = CARNETS[project]; if (!card || !info) return;
+  const c = carnetOf(), cur = c === '-' ? '-' : c && c !== '*' && c !== '?' ? c : info.existe ? '*' : '';
+  const row = (k, ic, b, s) => `<div class="pi accres${cur === k ? ' sel' : ''}" data-k="${esc(k)}"><span class="pk">${ic}</span><div class="pt"><b>${b}</b><span>${s}</span></div></div>`;
+  card.querySelector('.cl').innerHTML =
+    '<div class="accstep">Cette conversation alimente</div>'
+    + row('*', '📓', 'Le carnet du projet' + (info.existe ? '' : ' (à créer)'), 'Sources, points critiques, avancement : tout le projet au même endroit.')
+    + info.etudes.map(e => row(e, '🔬', 'Étude « ' + esc(e) + ' »', 'Une piste explorée à part, avec son propre carnet.')).join('')
+    + '<div class="pi cnew"><span class="pk">＋</span><div class="pt"><b>Nouvelle étude</b><input class="cin" placeholder="Nom de l’étude, puis Entrée" maxlength="60"></div></div>'
+    + row('-', '⏸', 'Ne pas noter cette conversation', 'Rien de cette conversation n’ira dans le carnet.')
+    + (info.existe ? '<div class="ab"><button class="copen">Ouvrir dans Word</button><button class="cnote">✏️ Note à la main</button><button class="no">Fermer</button></div>'
+                   : '<div class="ab"><button class="no">Fermer</button></div>');
+  const pick = k => {
+    if (conv) { conv.carnet = k; persist(); } else nextCarnet = k;
+    if (k !== '-' && (k === '*' ? !info.existe : !info.etudes.includes(k))) post('carnetnew\n' + project + '\n' + (k === '*' ? '' : k));
+    permDone(card, k === '-' ? '⏸ Cette conversation n’alimente pas le carnet' : '📓 Cette conversation alimente ' + (k === '*' ? 'le carnet du projet' : 'l’étude « ' + esc(k) + ' »'), '');
+    carnetBtn(); save();
+  };
+  card.querySelectorAll('[data-k]').forEach(r => r.onclick = () => pick(r.dataset.k));
+  const inp = card.querySelector('.cin');
+  inp.onkeydown = e => { if (e.key === 'Enter') { const n = inp.value.trim().replace(/[\/:*?"<>|]/g, '-'); if (n) pick(n); } };
+  card.querySelector('.no').onclick = () => card.remove();
+  const op = card.querySelector('.copen'); if (op) op.onclick = () => post('carnetopen\n' + project + '\n' + (cur === '*' || cur === '-' || !cur ? '' : cur));
+  const nt = card.querySelector('.cnote'); if (nt) nt.onclick = () => {
+    nt.parentElement.outerHTML = '<div class="ab"><input class="cin cnin" placeholder="Ta note pour le journal, puis Entrée"></div>';
+    const i = card.querySelector('.cnin'); i.focus();
+    i.onkeydown = e => { if (e.key === 'Enter' && i.value.trim()) { post('carnetnote\n' + project + '\n' + (cur === '*' || cur === '-' || !cur ? '' : cur) + '\n' + i.value.trim()); permDone(card, '✏️ Note ajoutée au journal du carnet', ''); } };
+  };
+}
 // opts : { flash, project } ; ouvre une conversation vide
 // quitter la conversation affichée : si elle travaille encore, elle continue en fond (sauf une question Flash, qui ne laisse aucune trace)
 function leave() {
@@ -1726,6 +1805,7 @@ function applyMode() {
   setSub();
   renderDraft();                                                     // texte d'aide, sous-groupe du projet choisi
   renderMenu();
+  carnetBtn(); if (project && !flash && !CARNETS[project]) post('carnetlist\n' + project);   // bouton 📓 allumé si la conversation alimente un carnet
 }
 function setSub() {
   $('#sub').textContent = flash ? 'Flash · rien n\'est enregistré' : conv && conv.title ? conv.title : 'Nouvelle conversation' + (project ? ' · ' + project : '');
@@ -2377,6 +2457,7 @@ function searchOf(n, i) {
   if ((n === 'Task' || n === 'Agent') && /explore/i.test(i.subagent_type || '')) return { ic: '🔎', t: 'J\'explore : ' + String(i.description || '').slice(0, 70) };
   if ((n === 'Task' || n === 'Agent') && i.subagent_type === 'chercheur') return { ic: '🐾', t: 'Un aide cherche : ' + String(i.description || '').slice(0, 70) };
   if ((n === 'Task' || n === 'Agent') && i.subagent_type === 'lecteur') return { ic: '📖', t: 'Un aide lit : ' + String(i.description || '').slice(0, 70) };
+  if ((n === 'Task' || n === 'Agent') && i.subagent_type === 'redacteur') return { ic: '✍️', t: 'Un aide rédige : ' + String(i.description || '').slice(0, 70) };
   const ch = n.match(/^mcp__claude-in-chrome__(\w+)/);
   if (ch) {
     if (/navigate/.test(ch[1]) && i.url) return { ic: '🌐', t: 'Je consulte ' + HOST(i.url) };
@@ -2680,6 +2761,17 @@ window.chrome.webview.addEventListener('message', e => {
   // accompok / accompko : <clé de la conversation du squelette>\n… → la note va dans CETTE conversation, même si elle tourne en fond
   else if (k === 'accompok') { const [key, r] = kv(v), [t, miss] = kv(r); withRun(key, () => { el('note', '✍️ Volet d’accompagnement ouvert pour « ' + esc(t) + ' » : rédige chaque passage à ta manière.' + (miss ? ' (Repères absents du document : ' + esc(miss) + ')' : '')); scroll(); }); }
   else if (k === 'accompko') { const [key, why] = kv(v); withRun(key, () => accKo(why)); }
+  else if (k === 'carnetlist') { try { const o = JSON.parse(v); CARNETS[o.projet] = { existe: !!o.existe, etudes: o.etudes || [] }; if (o.projet === project) { carnetRender(); carnetBtn(); } } catch { } }
+  else if (k === 'carnetmsg') { el('note', '📓 ' + esc(v)); scroll(); }
+  // carnetok\n<clé>\n<résumé>\n<projet>\n<cible> : la note va dans la conversation qui a nourri le carnet, même en fond
+  else if (k === 'carnetok') {
+    const [key, r] = kv(v), [sum, r2] = kv(r), [pj, cb] = kv(r2);
+    withRun(key, () => {
+      const n = el('note', '📓 Carnet' + (cb ? ' · ' + esc(cb) : '') + ' : ' + esc(sum) + '<button class="rsm copen2">Ouvrir</button>');
+      n.querySelector('button').onclick = () => post('carnetopen\n' + pj + '\n' + cb);
+      scroll();
+    });
+  }
   else if (k === 'projects') {
     try {
       const o = JSON.parse(v); projects = Array.isArray(o) ? o : o.all || []; ARCH = new Set(o.arch || []);
@@ -2752,6 +2844,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (anyPop
 send.onclick = () => busy ? post('stop\n' + rkey) : submit();
 $('#new').onclick = () => newChat({ project: project });
 $('#acc').onclick = () => accStart();
+$('#carnet').onclick = () => carnetStart();
 $('#term').onclick = () => post('terminal');
 $('#cfg').onclick = () => post('settings');
 $('#coffee').onclick = () => window.open('https://buymeacoffee.com/p0770');                 // ouvert dans le navigateur (lien externe)

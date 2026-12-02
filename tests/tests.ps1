@@ -86,6 +86,84 @@ RunApp @('--inserer', 'tex', $t3, '1.1', "$out\accomp.txt", "$out\accomp3-r.txt"
 $r3 = Get-Content "$out\accomp3-r.txt" -Raw -Encoding UTF8
 $same3 = ([Convert]::ToBase64String([IO.File]::ReadAllBytes($t3)) -eq [Convert]::ToBase64String([byte[]]($lat + $mk)))
 Result 'accompagnement : LaTeX échappé, encodage gardé' ($b2[0] -eq 0xEF -and $c2 -eq "Intro`nCoût 50 \% \& n°\#1, `$a_1`$ et x\_y, déjà \% ok.`n" -and $r3 -match 'UTF-8' -and $same3) "$c2 | $r3 | intact=$same3"
+# carnet de bord : nouveautés rangées par thème, n° de point critique suivi, précision « ↳ » sous l entrée, rien réécrit ; étude listée ; copie Word
+$cd = "$out\carnet"; Remove-Item $cd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $cd | Out-Null
+$u8 = New-Object Text.UTF8Encoding $false
+[IO.File]::WriteAllText("$out\c1.json", '{"sources":[{"theme":"ressorts","ref":"Dupont 2020, Ressorts hélicoïdaux","apport":"formule de raideur","retenir":"k = G d^4 / 8 D^3 n","proprietes":"G = 79 GPa","limites":""}],"critiques":[{"categorie":"physique","texte":"flambage si L0/D > 4","source":"Dupont 2020"}],"precisions":[],"journal":["Choix acier 1.4310 envisagé"],"questions":["Quelle course maximale ?"]}', $u8)
+[IO.File]::WriteAllText("$out\c2.json", '{"sources":[{"theme":"Ressorts","ref":"Dupont 2020, Ressorts hélicoïdaux","apport":"x"}],"critiques":[{"categorie":"Physique","texte":"fatigue au-delà de 10^6 cycles","source":""}],"precisions":[{"cible":"PC-1","texte":"guidage intérieur prévu"}],"journal":[],"questions":[]}', $u8)
+RunApp @('--carnet', $cd, "$out\c1.json", '-', "$out\c1.txt") | Out-Null
+$c0 = [IO.File]::ReadAllText("$cd\p\carnet.md")
+RunApp @('--carnet', $cd, "$out\c2.json", 'Ressort', "$out\c2.txt") | Out-Null
+$cm = [IO.File]::ReadAllText("$cd\p\carnet.md"); $cr = (Get-Content "$out\c1.txt" -Raw -Encoding UTF8) + ' / ' + (Get-Content "$out\c2.txt" -Raw -Encoding UTF8)
+$kept = ($c0 -split "`n" | Where-Object { $_ -ne '' } | Where-Object { -not $cm.Contains($_) }).Count -eq 0      # chaque ligne d avant est toujours là
+$okc = $kept -and $cr -match '^\+1 source, \+1 point critique, \+1 au journal, \+1 question\|True\|True / \+1 point critique, \+1 précision\|True\|True$' `
+    -and ([regex]::Matches($cm, '#### Dupont 2020')).Count -eq 1 -and $cm -match '### Ressorts' -and $cm -match '### Physique' -and $cm -match '\*\*PC-2\*\* · fatigue' `
+    -and $cm -match '\*\*PC-1\*\* · flambage[^\n]*\n  - ↳ \*\d\d\.\d\d\.\d{4}\* : guidage' -and $cm -match '- \*\*Ressort\*\* · commencée' -and (Test-Path "$cd\p\carnet\Ressort.md")
+$zx = ''; try { Add-Type -AssemblyName System.IO.Compression.FileSystem; $z = [IO.Compression.ZipFile]::OpenRead("$cd\p\carnet.docx"); $zx = (New-Object IO.StreamReader ($z.GetEntry('word/document.xml').Open())).ReadToEnd(); $z.Dispose() } catch { }
+Result 'carnet de bord : ajout par thème, sans réécriture, Word' ($okc -and $zx -match 'Heading1' -and $zx -match 'flambage') "$cr | gardé=$kept"
+# index local des documents : recherche (md, txt, docx), orthographe rapprochée, carte, fichier modifié réindexé
+$dd = "$out\docs"; Remove-Item $dd -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force "$dd\sous" | Out-Null
+$env:BEBENE_INDEX = "$out\index"; Remove-Item "$out\index" -Recurse -Force -ErrorAction SilentlyContinue
+[IO.File]::WriteAllText("$dd\cours.md", "# Introduction`nGénéralités.`n# Méthode de Denawit-Hartenberg`nParamètres a, alpha, d, theta pour chaque articulation.", $u8)
+[IO.File]::WriteAllText("$dd\sous\notes.txt", "La mitose est une division cellulaire.", $u8)
+Copy-Item "$cd\p\carnet.docx" "$dd\carnet.docx"
+RunApp @('--cherche', "$out\s1.txt", $dd, 'Denavit', 'articulation') | Out-Null
+RunApp @('--cherche', "$out\s2.txt", $dd, 'flambage') | Out-Null
+RunApp @('--carte', "$out\s3.txt", $dd) | Out-Null
+Start-Sleep -Milliseconds 1100; [IO.File]::WriteAllText("$dd\sous\notes.txt", "La méiose produit des gamètes.", $u8)
+RunApp @('--cherche', "$out\s4.txt", $dd, 'mitose') | Out-Null
+$s1 = Get-Content "$out\s1.txt" -Raw -Encoding UTF8; $s2 = Get-Content "$out\s2.txt" -Raw -Encoding UTF8; $s3 = Get-Content "$out\s3.txt" -Raw -Encoding UTF8; $s4 = Get-Content "$out\s4.txt" -Raw -Encoding UTF8
+$okd = $s1 -match '3 documents' -and $s1 -match 'denavit → denawit' -and $s1 -match '1\. cours\.md · l\. 3 · « Méthode de Denawit-Hartenberg » · 2/2' `
+    -and $s2 -match 'carnet\.docx · § Physique' -and $s3 -match '\*\*notes\.txt\*\*' -and $s3 -match '## sous' -and $s4 -match 'Aucun passage'
+Remove-Item Env:BEBENE_INDEX
+Result 'documents : recherche locale, carte, réindexation' $okd ($s1 + $s2 + $s4)
+# OCR : PDF scanné (une seule image JPEG, aucun texte) → lu par l OCR de Windows, puis trouvé par la recherche
+$ocrLangs = 0; try { $ocrLangs = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]::AvailableRecognizerLanguages.Count } catch { }
+if ($ocrLangs -eq 0) { Result 'documents : OCR des pages scannées (aucune langue OCR sur cette machine : ignoré)' $true '' }
+else {
+    $od = "$out\scan"; Remove-Item $od -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $od | Out-Null
+    $env:BEBENE_INDEX = "$out\index-ocr"; Remove-Item "$out\index-ocr" -Recurse -Force -ErrorAction SilentlyContinue
+    Add-Type -AssemblyName System.Drawing
+    $bmp = New-Object Drawing.Bitmap 1240, 1754; $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::White); $g.TextRenderingHint = 'AntiAlias'
+    $fnt = New-Object Drawing.Font 'Arial', 26
+    $g.DrawString("Chapitre 3 : Mécanique des fluides", $fnt, [Drawing.Brushes]::Black, 100, 150)
+    $g.DrawString("Le théorème de Bernoulli relie la pression", $fnt, [Drawing.Brushes]::Black, 100, 260)
+    $g.DrawString("et la vitesse dans une conduite.", $fnt, [Drawing.Brushes]::Black, 100, 320); $g.Dispose()
+    $ms = New-Object IO.MemoryStream; $bmp.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg); $jpg = $ms.ToArray(); $bmp.Dispose()
+    $lat = [Text.Encoding]::GetEncoding(28591); $pdf = New-Object IO.MemoryStream; $offs = @()
+    $put = { param($s) $b = $lat.GetBytes($s); $pdf.Write($b, 0, $b.Length) }
+    & $put "%PDF-1.4`n"
+    $cont = "q 595 0 0 842 0 0 cm /Im0 Do Q"
+    $objs = @("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>", $null,
+        "<< /Length $($cont.Length) >>`nstream`n$cont`nendstream")
+    for ($i = 0; $i -lt 5; $i++) {
+        $offs += $pdf.Position; & $put "$($i + 1) 0 obj`n"
+        if ($i -eq 3) { & $put "<< /Type /XObject /Subtype /Image /Width 1240 /Height 1754 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length $($jpg.Length) >>`nstream`n"; $pdf.Write($jpg, 0, $jpg.Length); & $put "`nendstream" }
+        else { & $put $objs[$i] }
+        & $put "`nendobj`n"
+    }
+    $xref = $pdf.Position; & $put "xref`n0 6`n0000000000 65535 f `n"; foreach ($o in $offs) { & $put ("{0:D10} 00000 n `n" -f $o) }
+    & $put "trailer`n<< /Size 6 /Root 1 0 R >>`nstartxref`n$xref`n%%EOF`n"
+    [IO.File]::WriteAllBytes("$od\cours-scanne.pdf", $pdf.ToArray())
+    RunApp @('--carte', "$out\o1.txt", $od) 120 | Out-Null
+    RunApp @('--cherche', "$out\o2.txt", $od, 'Bernoulli', 'pression') 120 | Out-Null
+    RunApp @('--lire', "$out\o3.txt", "$od\cours-scanne.pdf", '1') 120 | Out-Null
+    $o1 = Get-Content "$out\o1.txt" -Raw -Encoding UTF8; $o2 = Get-Content "$out\o2.txt" -Raw -Encoding UTF8; $o3 = Get-Content "$out\o3.txt" -Raw -Encoding UTF8
+    $oko = $o1 -match '1 p\. · 1 scannées lues par OCR' -and $o2 -match '1\. cours-scanne\.pdf · p\. 1' -and $o2 -match 'lire : "[^"]*lire\.cmd" "[^"]*cours-scanne\.pdf" 1 +\(page scannée : texte OCR' `
+        -and $o3 -match '=== p\. 1 · page scannée, texte reconnu par OCR' -and $o3 -match 'Bernoulli'
+    Result 'documents : OCR des pages scannées (PDF image seule), lire.cmd' $oko ($o1 + $o2 + $o3)
+    # travail de fond : dossier consulté sans OCR (BEBENE_OCR=0) → Bébène lit les pages scannées plus tard ; la carte suivante est déjà complète
+    $od2 = "$out\scan2"; Remove-Item $od2 -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $od2 | Out-Null
+    Copy-Item "$od\cours-scanne.pdf" "$od2\poly.pdf"; Remove-Item "$out\index-ocr" -Recurse -Force -ErrorAction SilentlyContinue
+    $env:BEBENE_OCR = '0'; RunApp @('--carte', "$out\f1.txt", $od2) 120 | Out-Null; Remove-Item Env:BEBENE_OCR
+    RunApp @('--fondtest', "$out\f2.txt") 300 | Out-Null
+    $env:BEBENE_OCR = '0'; RunApp @('--carte', "$out\f3.txt", $od2) 120 | Out-Null; Remove-Item Env:BEBENE_OCR   # sans OCR : ce qui est lu vient du fond
+    $f1 = Get-Content "$out\f1.txt" -Raw -Encoding UTF8; $f2 = Get-Content "$out\f2.txt" -Raw -Encoding UTF8; $f3 = Get-Content "$out\f3.txt" -Raw -Encoding UTF8
+    $okf = $f1 -notmatch 'lues par OCR' -and $f2 -match '^tranches' -and $f3 -match '1 scannées lues par OCR' -and $f3 -match 'bernoulli'
+    Remove-Item Env:BEBENE_INDEX
+    Result 'documents : OCR en arrière-plan des dossiers consultés' $okf ($f1 + $f2 + $f3)
+}
 # séance : bloc seance-bebene de la réponse → enregistré, repères absents du document signalés ; réponse sans bloc refusée
 $sd = "$out\seances"; Remove-Item $sd -Recurse -Force -ErrorAction SilentlyContinue; $env:BEBENE_SEANCES = $sd
 [IO.File]::WriteAllText("$out\sq.tex", "\section{A}`n%$k 1.1`n", (New-Object Text.UTF8Encoding $false))
@@ -176,6 +254,19 @@ else {
         '__h({data:"accompok\n"+rkey+"\nRapport\n"});const okn=[...document.querySelectorAll(".note")].some(n=>n.textContent.includes("« Rapport »"));' +
         '__h({data:"accompko\n"+rkey+"\npas de bloc"});const kon=!!document.querySelector(".note .rsm");' +
         'document.title="R:"+[c1,res,op,cons,okn,kon].join("|")+JSON.stringify(__err)') 'R:true|true|true|true|true|true[]'
+    # plan prêt (bebene-pret avec format) : l accompagnement est proposé d office ; format « autre » = pas de bouton
+    PageTest 'plan prêt : accompagnement proposé' 'ui.html' ('const q=takeQuestion("Plan.\n```bebene-pret\n{\"quoi\":\"rapport\",\"format\":\"word\"}\n```");showReady(q.ready);' +
+        'const b=document.querySelector(".ask.ready .acc");const lab=!!b&&b.textContent.includes("Word");b.click();' +
+        'const cons=__posts.includes("accompconsigne\nword")&&!!document.querySelector(".ask.ready .done");' +
+        'showReady(takeQuestion("```bebene-pret\n{\"quoi\":\"code\",\"format\":\"autre\"}\n```").ready);const none=!document.querySelector(".ask.ready:last-of-type .acc");' +
+        'document.title="R:"+[lab,cons,none].join("|")+JSON.stringify(__err)') 'R:true|true|true[]'
+    # carnet : bouton 📓 → menu (projet, études, nouvelle étude), choix gardé sur la conversation, échange envoyé après le tour, note « 📓 Carnet »
+    PageTest 'carnet de bord depuis la discussion' 'ui.html' ('project="proj";carnetStart();const ask=__posts.includes("carnetlist\nproj");' +
+        '__h({data:"carnetlist\n"+JSON.stringify({projet:"proj",existe:true,etudes:["Ressort"]})});const rows=document.querySelectorAll(".carnetcard [data-k]").length;' +
+        'document.querySelector(".carnetcard [data-k=\"Ressort\"]").click();const pick=nextCarnet==="Ressort"&&document.querySelector("#carnet").classList.contains("on");' +
+        'conv={id:"c1",project:"proj",title:"T"};carnetQ.set(rkey,"Q?");carnetAfter("0","Réponse");const sent=__posts.some(p=>p.startsWith("carnet\n"+rkey+"\nproj\nRessort\n"));' +
+        '__h({data:"carnetok\n"+rkey+"\n+1 source\nproj\nRessort"});const note=[...document.querySelectorAll(".note")].some(n=>n.textContent.includes("+1 source"));' +
+        'document.title="R:"+[ask,rows,pick,sent,note].join("|")+JSON.stringify(__err)') 'R:true|3|true|true|true[]'
     # fin : relecture demandée, améliorations cochées, revoir un passage puis revenir à la fin
     PageTest 'accompagnement : relecture finale' 'accomp.html' ('__h({data:"seance\n"+JSON.stringify({seance:{titre:"T",idees:[{id:"1.1",idee:"I",fait:true,texte:"a"},{id:"1.2",idee:"J",fait:true,texte:"b"}]},again:[]})});' +
         'document.querySelector("#relire").click();const rq=__posts.includes("relire")&&!!document.querySelector(".fin + .info");' +

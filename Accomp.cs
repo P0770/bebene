@@ -179,7 +179,7 @@ class AccompWindow : Form {
     }
 
     // claude -p sans outils, sans réglages ni MCP (rapide, ne touche à rien) ; renvoie le premier objet JSON de la réponse, sinon {"err"}
-    static string Ask(string model, string system, string prompt, int timeoutMs) {
+    internal static string Ask(string model, string system, string prompt, int timeoutMs) {
         try {
             var psi = new ProcessStartInfo("claude", "-p --model " + model + " --setting-sources \"\" --strict-mcp-config --no-session-persistence --tools \"\" --system-prompt \"" + system.Replace("\"", "\\\"") + "\"") {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,

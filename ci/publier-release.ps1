@@ -1,14 +1,14 @@
 ﻿# Lancé par GitHub (.github/workflows/bebene.yml) après compilation et tests réussis sur main.
-# Si la version de Companion.cs n'a jamais été publiée : crée le zip et publie la Release vX.Y,
+# Si la version de Program.cs n'a jamais été publiée : crée le zip et publie la Release vX.Y,
 # avec le dernier message de commit et les nouveautés de fonctions.json. Sinon : ne fait rien.
 $ErrorActionPreference = 'Stop'
 $src = Split-Path $PSScriptRoot -Parent
 Set-Location $src
 
-$cs = Get-Content "$src\Companion.cs" -Raw -Encoding UTF8
+$cs = Get-Content "$src\Program.cs" -Raw -Encoding UTF8
 $version = [regex]::Match($cs, 'public const string Version = "([^"]+)"').Groups[1].Value
 $asm = [regex]::Match($cs, 'AssemblyVersion\("([^"]+)"\)').Groups[1].Value
-if (-not $asm.StartsWith("$version.")) { throw "AssemblyVersion $asm ne correspond pas à Version $version (Companion.cs)" }
+if (-not $asm.StartsWith("$version.")) { throw "AssemblyVersion $asm ne correspond pas à Version $version (Program.cs)" }
 $tag = "v$version"
 
 $ErrorActionPreference = 'Continue'                   # « release not found » arrive sur stderr : ce n'est pas une erreur

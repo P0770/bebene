@@ -108,6 +108,15 @@ Pour une question rapide sans aucune trace, passe en **⚡ Flash** : rien n'est 
 > « Mets les graphiques du fichier ouvert en échelle logarithmique »
 > « Trouve ce qui prend de la place dans mon dossier Documents »
 
+### Étudier et rédiger
+
+- **Recherche dans tes documents** : pour une question sur un dossier de cours (PDF, Word, PowerPoint, notes), Bébène cherche d'abord dans un **index construit sur ton PC**, sans IA et sans coût, puis ne lit que les bonnes pages. Il tolère les fautes de frappe et lit aussi les **pages scannées** grâce à la reconnaissance de texte intégrée à Windows (rien à installer). Quand tu n'utilises pas le PC, il termine tout seul l'indexation des dossiers consultés.
+- **Écriture accompagnée** (✍️) : au lieu de tout écrire à ta place, Bébène te guide idée par idée dans un volet à droite (mots-clés, aide progressive, vérification de ton texte) ; tu peux aussi lui demander d'écrire un passage. Proposée dès qu'un plan de document Word, LaTeX, PowerPoint ou de mail est prêt.
+- **Carnet de bord** (📓) : un document Word par projet, rempli après chaque échange : sources lues, points critiques, avancement, questions ouvertes. Une « étude » ouvre un carnet à part pour explorer une piste.
+- **Gros documents** : pour un long rapport, plusieurs aides rédigent les parties en même temps, puis Bébène assemble et vérifie. Chaque fichier produit s'ouvre dès qu'il est prêt.
+
+> « Où est expliquée la méthode de Denavit-Hartenberg dans mon cours de robotique ? »
+
 ### T'organiser
 
 - **Calendrier, examens et rendez-vous** : les doubles flèches de chaque côté de la discussion ouvrent le calendrier du mois et la liste des examens et rendez-vous. Ils viennent de tes agendas (`webcal`, `.ics`), de tes mails des 6 derniers mois (Gmail, Outlook classique, analysés **sur ton PC**) ou d'un ajout à la main.
@@ -198,13 +207,16 @@ cd bebene
 .\tests\tests.ps1         # une quarantaine de tests (images, pages, fenêtres)
 ```
 
-À chaque envoi sur `main`, GitHub Actions compile, lance les tests et publie la Release si le numéro de version (`Version` et `AssemblyVersion` dans `Companion.cs`) est nouveau. Les nouveautés viennent de `fonctions.json`.
+À chaque envoi sur `main`, GitHub Actions compile, lance les tests et publie la Release si le numéro de version (`Version` et `AssemblyVersion` dans `Program.cs`) est nouveau. Les nouveautés viennent de `fonctions.json`.
 
 | Fichier | Rôle |
 |---|---|
-| `Companion.cs` | démarrage, le chat animé, raccourci, notifications |
+| `Program.cs` · `Companion.cs` | démarrage, version, journal, réglages, outils communs · le chat animé, raccourci, notifications |
 | `Discussion.cs` · `Conversations.cs` | fenêtre de discussion, tâches Claude, historique, rappels |
 | `Agenda.cs` · `PostIts.cs` | calendriers et mails · post-it |
+| `Ecriture.cs` · `Accomp.cs` · `accomp.html` | écriture accompagnée : séances, volet latéral |
+| `Carnet.cs` | carnet de bord des projets (Markdown + Word) |
+| `Docs.cs` · `Ocr.cs` | index local des documents (`cherche.cmd`, `carte.cmd`, `lire.cmd`) · OCR des pages scannées (API Windows) |
 | `Installation.cs` · `Reglages.cs` · `Modeles.cs` | assistant et mises à jour · réglages · modèles de référence |
 | `ui.html` · `settings.html` | pages de la discussion et des réglages |
 | `tests/tests.ps1` · `.github/workflows/bebene.yml` | tests · intégration continue et publication |

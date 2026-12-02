@@ -23,7 +23,7 @@ Ce document explique comment Bébène fonctionne de l'intérieur : utile pour le
         Réglages : registre HKCU\Software\ClaudeCompanion          Journal : %LOCALAPPDATA%\ClaudeCompanion\bebene.log
 ```
 
-Le programme est réparti en 7 fichiers C# compilés ensemble (`build.ps1` prend tous les `*.cs`) : **`Companion.cs`** (démarrage, réglages, chat animé, `Version`), `Discussion.cs` (fenêtre de discussion et tâches Claude), `PostIts.cs`, `Agenda.cs` (calendriers, mails, rappels), `Modeles.cs`, `Installation.cs` (assistant, mises à jour), `Reglages.cs`. Il est compilé par le `csc.exe` du .NET Framework 4 présent dans Windows : **C# 5 uniquement** (pas de `?.`, pas de `$"…"`, pas de `nameof`, pas de fonctions locales).
+Le programme est réparti en fichiers C# compilés ensemble (`build.ps1` prend tous les `*.cs`) : **`Program.cs`** (démarrage, `Version`, journal, réglages, `Util`), `Companion.cs` (chat animé), `Discussion.cs` (fenêtre de discussion et tâches Claude), `Conversations.cs` (historique, rappels perso, point du jour), `PostIts.cs`, `Agenda.cs` (calendriers, mails, rappels), `Modeles.cs`, `Installation.cs` (assistant, mises à jour), `Reglages.cs`, `Ecriture.cs` + `Accomp.cs` (écriture accompagnée), `Carnet.cs` (carnet de bord), `Docs.cs` + `Ocr.cs` (index local des documents, OCR). Il est compilé par le `csc.exe` du .NET Framework 4 présent dans Windows : **C# 5 uniquement** (pas de `?.`, pas de `$"…"`, pas de `nameof`, pas de fonctions locales).
 
 **Tâches en parallèle** : chaque conversation a sa propre session `claude -p --input-format stream-json` gardée ouverte (classe `Runner` dans `Discussion.cs`) ; jusqu'à 3 travaillent en même temps. Les messages entre la page et C# portent la clé de la conversation (`send\n<clé>…`, `rline\n<clé>\n<json>`, `rdone\n<clé>\n<code>`) ; la page garde une « vue » par tâche en fond (`VIEWS`, `withRun`). Une session est relancée avec `--resume` si ses réglages changent, et se ferme après 10 min sans message.
 
@@ -48,6 +48,27 @@ Le programme est réparti en 7 fichiers C# compilés ensemble (`build.ps1` prend
 | `Reminders`, `Manual` | rappels, événements ajoutés ou masqués à la main |
 | `Setup` | assistant d'installation : `Check()` (état de chaque étape) et `Do()` (action) |
 | `Updater` | mises à jour : dernière Release GitHub, comparaison de version, téléchargement et remplacement du programme |
+| `Ecriture`, `Seances`, `AccompWindow` | écriture accompagnée : plan et idées d une séance, volet latéral WebView2 (`accomp.html`), vérification et « ✨ Écris-le » |
+| `Carnet` | carnet de bord : `projets/<p>/carnet.md` (+ `carnet/<étude>.md`), ajout seulement, exporté en Word |
+| `Docs` | index local des documents : extraction (pdftotext, docx/pptx en zip, texte), cache par fichier, recherche BM25 + orthographe rapprochée, carte, lecture de pages, travail de fond |
+| `Ocr` | OCR des pages scannées avec `Windows.Data.Pdf` + `Windows.Media.Ocr` (WinRT, sans SDK) |
+
+---
+
+## L'index local des documents (`Docs`, `Ocr`)
+
+Claude ne lit pas tous les PDF d'un dossier : il lance des petits lanceurs écrits par Bébène dans `%LOCALAPPDATA%\BebeneOutils` (hors des dossiers de Bébène, que le verrou de sécurité protège), autorisés sans carte d'accord :
+
+| Lanceur | Mode de l exe | Rôle |
+|---|---|---|
+| `cherche.cmd "<dossier>" mots…` | `--cherche` | passages les plus pertinents (≤ 8, ≤ 3 par fichier), avec la commande pour lire chaque page |
+| `carte.cmd "<dossier>"` | `--carte` | chaque document : pages, titres, 10 mots-clés propres (TF-IDF) |
+| `lire.cmd "<pdf>" 81` ou `80-82` | `--lire` | texte des pages : OCR en cache pour une page scannée, sinon `pdftotext -layout` |
+
+- **Cache** : `%LOCALAPPDATA%\ClaudeCompanion\index\<md5 dossier>\<md5 fichier>.txt`, en-tête `v4|date|taille` (réextrait si le fichier change). Une unité par page (PDF), section (Word), diapo ou bloc de texte ; 4e champ `o` = page lue par OCR. Variable `BEBENE_INDEX` pour les tests.
+- **Budget** : un appel indexe au plus ~80 s (fichiers en parallèle, puis OCR des pages sans texte avec le temps qui reste) ; la réponse demande de relancer s'il reste du travail.
+- **OCR** : `Windows.Data.Pdf` dessine la page (1 800 px de large), `Windows.Media.Ocr` la lit dans la langue du profil Windows ; jusqu'à 4 fils, chacun avec son document et son moteur. Les opérations WinRT sont attendues par leur gestionnaire `Completed` (sans `System.Runtime.WindowsRuntime`, qui exigerait le SDK). `BEBENE_OCR=0` coupe l'OCR.
+- **Travail de fond** : les dossiers consultés sont notés dans `index\dossiers.txt` ; quand le PC est inactif depuis 2 min et sur secteur, `Companion` lance `Docs.Background` (tranches de 20 s, priorité basse, arrêt dès que l'utilisateur revient). Un verrou nommé par dossier (`Local\BebeneIndex_<md5>`) empêche deux indexations simultanées.
 
 ---
 
@@ -199,8 +220,8 @@ Test sans rien installer : `ClaudeCompanion.exe --updtest out.txt` (dernière Re
 
 1. Télécharge une fois le paquet NuGet **WebView2 1.0.2903.40** et copie ses DLL.
 2. Génère `bebene.ico` à partir de `assets/icone-bebene.png` (16 à 256 px ; agrandissement « plus proche voisin » pour les multiples de 32 ; images < 256 en BMP 32 bits, 256 en PNG).
-3. Compile avec `csc.exe` (références : WinForms, Drawing, Web.Extensions, Core, CSharp, Security, IO.Compression, UIAutomation, WebView2).
-4. Copie `ui.html`, `settings.html`, `fonctions.json` et relance l'app.
+3. Compile avec `csc.exe` (références : WinForms, Drawing, Web.Extensions, Core, CSharp, Security, IO.Compression, UIAutomation, WebView2, et pour l'OCR les métadonnées WinRT de Windows `C:\Windows\System32\WinMetadata\Windows.*.winmd` + `System.Runtime.dll`).
+4. Copie `ui.html`, `settings.html`, `accomp.html`, `fonctions.json` et relance l'app.
 5. `-Install` : raccourci « Bébène » dans le menu Démarrer + démarrage avec Windows (`HKCU\…\Run`).
 
 ---

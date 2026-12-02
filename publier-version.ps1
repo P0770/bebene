@@ -1,6 +1,6 @@
 ﻿# Double-clic sur « Publier sur GitHub.cmd » : envoie le code sur GitHub. C'est tout.
 # GitHub fait le reste (.github/workflows/bebene.yml) : il compile et teste ; si le numéro de version
-# (Companion.cs) est nouveau, il publie aussi la version téléchargeable (Release). Tests en échec = rien publié.
+# (Program.cs) est nouveau, il publie aussi la version téléchargeable (Release). Tests en échec = rien publié.
 # Option : -Message "texte du commit"
 param([string]$Message)
 $ErrorActionPreference = 'Stop'

@@ -1,6 +1,6 @@
 # Un seul automatisme GitHub pour Bebene :
 #   - a chaque envoi sur main et a chaque pull request : compilation + tests sur une machine Windows propre ;
-#   - sur main, si le numero de version (Companion.cs) n'a jamais ete publie : zip + Release publiee
+#   - sur main, si le numero de version (Program.cs) n'a jamais ete publie : zip + Release publiee
 #     (les installations existantes la recoivent par la mise a jour auto). Tests en echec = rien publie.
 # Blocs run en ASCII : Windows PowerShell 5 lit mal les accents sans BOM (le travail est dans les .ps1).
 name: Bebene

@@ -671,6 +671,44 @@ class ChatPanel : Form {
                 if (n.Length > 0 && Directory.Exists(d)) try { Process.Start("explorer.exe", Util.Quote(d)); } catch { }
                 break;
             }
+            // ---- carnet de bord (Carnet.cs) : <projet>\n<cible> ; cible "" = carnet du projet, sinon nom de l étude ----
+            case "carnetlist": case "carnetnew": case "carnetopen": case "carnetnote": {
+                string pj = SafeName(parts.Length > 1 ? parts[1] : ""), et = parts.Length > 2 ? parts[2] : "";
+                if (pj.Length == 0 || !Directory.Exists(Path.Combine(ProjectsDir, pj))) break;
+                string cmd = parts[0];
+                ThreadPool.QueueUserWorkItem(_ => {
+                    try {
+                        if (cmd == "carnetnew") { Carnet.Export(Carnet.Ensure(pj, et)); }
+                        else if (cmd == "carnetnote" && parts.Length > 3) { string md = Carnet.Ensure(pj, et); Carnet.Note(md, string.Join("\n", parts, 3, parts.Length - 3)); Carnet.Export(md); }
+                        else if (cmd == "carnetopen") {
+                            string md = Carnet.Ensure(pj, et);
+                            bool ok = Carnet.Export(md);              // Word déjà ouvert dessus : on ouvre quand même (il montre la version d avant)
+                            Process.Start(new ProcessStartInfo(Carnet.Docx(md)) { UseShellExecute = true });
+                            if (!ok) Post("carnetmsg\nLe carnet est déjà ouvert dans Word : ferme-le et rouvre-le pour voir les derniers ajouts.");
+                        }
+                        Post("carnetlist\n" + new JavaScriptSerializer().Serialize(new Dictionary<string, object> {
+                            { "projet", pj }, { "existe", Carnet.Exists(pj) }, { "etudes", Carnet.Etudes(pj) } }));
+                    } catch (Exception ex) { Program.Log("Carnet", ex.Message); Post("carnetmsg\nCarnet : " + ex.Message); }
+                });
+                break;
+            }
+            case "carnet": {                                        // carnet\n<clé>\n<projet>\n<cible>\n<JSON {q, a, t}> : après un échange
+                if (parts.Length < 5) break;
+                string key = parts[1], pj = SafeName(parts[2]), cible = parts[3], js = string.Join("\n", parts, 4, parts.Length - 4);
+                if (pj.Length == 0 || cible == "-") break;
+                if (cible == "?") { if (!Carnet.Exists(pj)) break; cible = ""; }   // défaut : le carnet du projet, seulement s il existe déjà
+                if (cible == "*") cible = "";
+                ThreadPool.QueueUserWorkItem(_ => {
+                    try {
+                        var o = new JavaScriptSerializer().DeserializeObject(js) as Dictionary<string, object>;
+                        if (o == null) return;
+                        Func<string, string> g = k => o.ContainsKey(k) && o[k] != null ? o[k].ToString() : "";
+                        string r = Carnet.Add(pj, cible, g("t"), g("q"), g("a"), (mo, sys, pr) => AccompWindow.Ask(mo, sys, pr, 120000));
+                        if (r.Length > 0) Post("carnetok\n" + key + "\n" + r + "\n" + pj + "\n" + cible);
+                    } catch (Exception ex) { Program.Log("Carnet", ex.Message); }
+                });
+                break;
+            }
             case "projarch":                                                    // projarch\n<nom>\n1 | 0
                 SetArchived(parts.Length > 1 ? parts[1] : "", parts.Length > 2 && parts[2] == "1");
                 PostProjects(); break;
@@ -758,12 +796,17 @@ class ChatPanel : Form {
     // Deux aides sur Haiku (rapide, bon marché) : le chercheur (web, dossiers) et le lecteur (longs documents). Ils lisent beaucoup
     // et ne renvoient qu un résumé court : le modèle principal garde un contexte léger (moins de tokens à chaque tour, cache intact)
     // et plusieurs aides travaillent en parallèle. Le gardien (hooks de --settings) s applique aussi à leurs outils.
-    const string TeamRule = " ÉQUIPE : tu as deux aides plus rapides et moins chers que toi, à lancer avec l'outil Agent : « chercheur » (recherche sur le web "
+    const string TeamRule = " ÉQUIPE : tu as des aides à lancer avec l'outil Agent. Deux plus rapides et moins chers que toi : « chercheur » (recherche sur le web "
         + "ou dans des dossiers de fichiers) et « lecteur » (extraire d'un ou plusieurs longs documents, PDF, cours, rapports, seulement ce qui répond à la question). "
+        + "Et « redacteur » (Sonnet) pour PRODUIRE vite un gros résultat en plusieurs parties indépendantes, une fois le plan validé (plusieurs fichiers, "
+        + "ou un long document d'au moins 3 grandes sections) : prépare d'abord toi-même la structure commune, puis un rédacteur par partie EN PARALLÈLE, "
+        + "chacun avec le plan complet, SA partie, le style à suivre et SON propre fichier (section LaTeX incluse par \\input, ou texte de section dans "
+        + "%TEMP%\\BebeneTravail\\sections pour un Word ou un PowerPoint que tu assembles), puis assemble et vérifie toi-même. "
+        + "Pas de rédacteur pour un petit document, une retouche ni le mode accompagnement. "
         + "Délègue quand il faut lire ou chercher BEAUCOUP (plusieurs pages web, plusieurs fichiers, un long PDF) : lance-les EN PARALLÈLE (plusieurs appels Agent dans le "
         + "même message, un par sujet ou par document, avec une consigne précise : quoi chercher, où, pour quoi faire), puis fais toi-même la synthèse et la réponse. "
-        + "Ne délègue PAS une question simple, une lecture courte, une modification de fichier ni une décision : ce serait plus lent et plus cher. "
-        + "N'utilise pas d'autre type d'agent que ces deux-là.";
+        + "Ne délègue PAS une question simple, une lecture courte, une petite modification de fichier ni une décision : ce serait plus lent et plus cher. "
+        + "N'utilise pas d'autre type d'agent que ces trois-là.";
     static string agentsFile;
     public static string AgentsFile() {
         if (agentsFile != null && File.Exists(agentsFile)) return agentsFile;
@@ -777,20 +820,77 @@ class ChatPanel : Form {
             { "chercheur", new Dictionary<string, object> {
                 { "description", "Recherche rapide et bon marché sur le web ou dans des dossiers de fichiers ; renvoie un résumé court avec les sources. À lancer à plusieurs en parallèle pour des sujets différents." },
                 { "model", "haiku" },
-                { "tools", new[] { "WebSearch", "WebFetch", "Read", "Grep", "Glob" } },
+                { "tools", new[] { "WebSearch", "WebFetch", "Read", "Grep", "Glob", "Bash" } },
                 { "prompt", "Tu es le chercheur de l'équipe de Bébène. Cherche ce que demande la consigne (web : WebSearch puis WebFetch des 2 à 4 meilleures pages ; "
-                    + "fichiers : Glob et Grep d'abord, puis Read des seuls passages utiles). Source = URL ou chemin:ligne. " + commun } } },
+                    + "documents d'un dossier (PDF, Word, PowerPoint) : D'ABORD \"" + Docs.Tool("cherche") + "\" \"<dossier>\" mots clés (index local, pages et extraits), puis lis seulement les pages utiles ; "
+                    + "autres fichiers : Glob et Grep d'abord, puis Read des seuls passages utiles). Bash sert UNIQUEMENT à cherche.cmd, carte.cmd, lire.cmd et pdftotext. Source = URL, chemin:ligne ou fichier et page. " + commun } } },
             { "lecteur", new Dictionary<string, object> {
                 { "description", "Lit un ou plusieurs longs documents (PDF, Word, cours, rapports, gros fichiers) et n'en extrait que ce qui répond à la consigne. Un lecteur par document, en parallèle." },
                 { "model", "haiku" },
                 { "tools", new[] { "Read", "Grep", "Glob", "Bash" } },
-                { "prompt", "Tu es le lecteur de l'équipe de Bébène. Lis le ou les documents indiqués. PDF : `pdftotext -layout \"fichier.pdf\" -` (sortie à l'écran, "
+                { "prompt", "Tu es le lecteur de l'équipe de Bébène. Lis le ou les documents indiqués. Long document ou dossier : repère D'ABORD les pages utiles avec \"" + Docs.Tool("cherche") + "\" \"<dossier du document>\" mots clés (index local, gratuit). PDF : \"" + Docs.Tool("lire") + "\" \"fichier.pdf\" 12-15 (pages utiles, y compris les pages scannées lues par OCR), ou `pdftotext -layout \"fichier.pdf\" -` (sortie à l'écran, "
                     + "jamais de fichier), ou Read avec les pages utiles seulement. Word : Read ou une commande qui affiche le texte. Bash sert UNIQUEMENT à lire. "
                     + "Source = fichier et page ou section. " + commun } } },
+            { "redacteur", new Dictionary<string, object> {
+                { "description", "Rédige UNE partie d'un gros document ou un fichier d'un ensemble, selon un plan validé, dans le fichier qu'on lui indique. Plusieurs rédacteurs en parallèle, un par partie." },
+                { "model", "sonnet" },
+                { "tools", new[] { "Read", "Write", "Edit", "Glob", "Grep", "Bash" } },
+                { "prompt", "Tu es le rédacteur de l'équipe de Bébène. Un autre assistant t'a confié une partie d'un document selon un plan validé : rédige-la en entier, "
+                    + "en français sauf consigne contraire, dans le style et le format demandés. Écris UNIQUEMENT dans le ou les fichiers indiqués par la consigne : "
+                    + "aucun autre fichier, ne touche pas aux parties des autres, ne compile pas, n'assemble pas, n'ouvre rien. Lis les sources utiles en une fois. "
+                    + "N'invente ni chiffre ni référence : marque [À VÉRIFIER] ce qui manque. Ta réponse finale tient en 3 lignes : fichier écrit, ce qui est fait, "
+                    + "problème éventuel. Ton résultat n'est pas montré tel quel à l'utilisateur." } } },
         };
         string js = Path.Combine(dir, "agents.json");
         File.WriteAllText(js, new JavaScriptSerializer().Serialize(agents), new UTF8Encoding(false));
         return agentsFile = js;
+    }
+
+    // ---- skill chargée à la demande ----
+    // Le savoir-faire « documents » (images de PDF, LaTeX, Word, PowerPoint) n est utile que quand on produit un fichier : il quitte le persona
+    // (envoyé à CHAQUE tour) pour une skill que Claude Code ne lit que si besoin. Bébène l écrit dans ~/.claude/skills au premier lancement de Claude.
+    const string DocSkill = "documents-bebene";
+    static bool docSkillOk;
+    public static void EnsureDocSkill() {
+        if (docSkillOk) return;
+        try {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills", DocSkill);
+            string f = Path.Combine(dir, "SKILL.md");
+            string txt = "---\nname: " + DocSkill + "\n"
++ "description: Savoir-faire de Bébène pour les documents — voir une page de PDF en image, compiler du LaTeX, produire ou assembler un document Word, PowerPoint ou PDF, "
++ "répartir un gros document entre plusieurs rédacteurs. Utiliser avant de produire ou compiler un fichier de résultat, ou pour regarder la mise en page d'un PDF.\n---\n\n"
++ "# Documents (Bébène, Windows)\n\n"
++ "## Trouver dans un dossier de documents\n"
++ "- Avant d'ouvrir des fichiers : « cherche.cmd \"<dossier>\" mots clés » (dans %LOCALAPPDATA%\\BebeneOutils ; index local, gratuit) donne les pages et extraits les plus pertinents, "
++ "avec la commande pour lire chaque page (« lire.cmd \"<fichier.pdf>\" 81 » ou 80-82 : texte de la page, y compris des pages scannées lues par OCR). "
++ "« carte.cmd \"<dossier>\" » donne chaque document, ses titres et ses mots-clés. Regarder une page en image seulement pour les formules et figures.\n\n"
++ "## Lire un PDF\n"
++ "- Texte d'abord : `pdftotext -layout \"f.pdf\" -` (ou `-f N -l N` pour quelques pages). Aucun fichier texte enregistré.\n"
++ "- Image seulement pour VOIR une mise en page ou une figure : pages utiles, basse résolution, dans `%TEMP%\\BebeneTravail` :\n"
++ "  `pdftoppm -r 60 -png -f N -l N \"f.pdf\" \"$env:TEMP\\BebeneTravail\\p\"`. Une image en pleine résolution remplit la conversation et la ralentit. Supprimer les images à la fin.\n\n"
++ "## LaTeX\n"
++ "- Jamais de recompilation complète forcée (pas de `latexmk -g` ni `-C`). Compiler UNE fois à la fin d'une série de modifications.\n"
++ "- Document dans OneDrive : compilation hors de OneDrive, puis copier seulement le PDF à côté du .tex :\n"
++ "  `latexmk -pdf -interaction=nonstopmode -outdir=\"$env:TEMP\\BebeneTravail\\latex\" f.tex`.\n"
++ "- Fichiers en UTF-8. Gros document : une section par fichier, incluse par `\\input{}`.\n\n"
++ "## Word et PowerPoint\n"
++ "- Produire par COM depuis PowerShell (`New-Object -ComObject Word.Application` / `PowerPoint.Application`), application invisible pendant la production, "
++ "styles natifs (Titre 1, Titre 2, Normal ; dispositions de diapositive), puis `SaveAs2` en .docx / .pptx et `Quit()`. Fichier déjà ouvert par l'utilisateur : "
++ "`[Runtime.InteropServices.Marshal]::GetActiveObject` et modifier le document ouvert (voir la skill piloter-applis).\n"
++ "- PDF à partir d'un Word : `ExportAsFixedFormat` (17 = PDF).\n\n"
++ "## Gros document : rédacteurs en parallèle\n"
++ "Plan validé, au moins 3 grandes sections ou plusieurs fichiers : préparer la structure commune (préambule, styles, titres), puis lancer un agent `redacteur` "
++ "par partie dans le MÊME message (en parallèle). Chaque consigne contient : le plan complet, SA partie, le style et le ton, les sources à lire, SON fichier "
++ "(section .tex, ou `%TEMP%\\BebeneTravail\\sections\\<n>.md` pour un Word/PowerPoint). Ensuite assembler, vérifier la cohérence (transitions, numérotation, "
++ "termes), supprimer les fichiers intermédiaires.\n\n"
++ "## À la fin\n"
++ "Ouvrir le résultat tout de suite : `Start-Process \"chemin\"` (un dossier s'ouvre dans l'Explorateur). Pas les fichiers intermédiaires.\n";
+            if (!File.Exists(f) || File.ReadAllText(f, Encoding.UTF8) != txt) {
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(f, txt, new UTF8Encoding(false));
+            }
+            docSkillOk = true;
+        } catch (Exception ex) { Program.Log("Skill", ex.Message); }
     }
 
     // « Regarder l'écran » : capture de la fenêtre que l'utilisateur avait devant lui (même si la discussion la recouvre),
@@ -1126,6 +1226,8 @@ class ChatPanel : Form {
         var allow = new List<string>();
         // regarder l écran : toujours permis (lecture seule), sans carte d accord
         allow.Add("Bash(powershell -NoProfile -ExecutionPolicy Bypass -File \"" + ScreenTool().Replace('\\', '/') + "\"*)");
+        // index local des documents (cherche.cmd, carte.cmd, lire.cmd) : lecture seule, sans carte d accord
+        foreach (var n in new[] { "cherche", "carte", "lire" }) { string c = Docs.Tool(n); allow.Add("Bash(\"" + c + "\"*)"); allow.Add("Bash(" + c + "*)"); }
         args += " --allowedTools " + Util.Quote(string.Join(",", allow.ToArray()));
         args += " --add-dir " + Util.Quote(ScreenDir());
         bool chrome = Settings.Bool("Chrome", true);
@@ -1134,6 +1236,7 @@ class ChatPanel : Form {
         // équipe d agents (réglage Agents) : recherche et lecture confiées à Haiku, en parallèle ; inutile si Claude est déjà Haiku
         bool team = Settings.Bool("Agents", true) && model != "haiku";
         if (team) args += " --agents " + Util.Quote(AgentsFile());
+        EnsureDocSkill();                                                     // savoir-faire documents : skill lue à la demande
         args += " --append-system-prompt " + Util.Quote((Persona(flash, project, chrome) + (team ? TeamRule : "")).Replace("\r", " ").Replace("\n", " "));
         args += " --settings " + Util.Quote(GuardSettings());                // gardien : pas de modification de Bébène par lui-même
         return args;
@@ -1168,18 +1271,21 @@ class ChatPanel : Form {
             + "Bébène l'affichera à l'heure dite, même discussion fermée : n'utilise pas d'autre moyen (tâche planifiée, script, alarme). "
             + "RAPIDITÉ (même résultat, moins d'attente) : regroupe le travail. Lis en une fois les fichiers dont tu auras besoin (plusieurs appels d'outils en parallèle dans le même message), "
             + "fais toutes les modifications d'un fichier en une passe, ne relis pas un fichier que tu viens de modifier et ne revérifie pas ce qui a déjà réussi. "
-            + "PDF : lis d'abord le TEXTE (pdftotext -layout fichier.pdf -, ou -f N -l N pour quelques pages). Ne convertis une page en image que pour VOIR une mise en page ou une figure, "
-            + "seulement les pages utiles et en basse résolution (pdftoppm -r 60 -png, dans %TEMP%\\BebeneTravail) : une image en pleine résolution remplit vite la conversation et la ralentit. "
-            + "LaTeX : ne force jamais une recompilation complète (pas de latexmk -g ni -C) ; compile UNE fois à la fin d'une série de modifications, pas après chacune. "
-            + "Si le document est dans OneDrive, mets les fichiers de compilation hors de OneDrive (latexmk -pdf -interaction=nonstopmode -outdir=\"$TEMP/BebeneTravail/latex\") "
-            + "puis copie seulement le PDF final à côté du .tex. "
+            + "PDF : lis d'abord le TEXTE (pdftotext -layout fichier.pdf -, ou -f N -l N pour quelques pages). "
+            + "Pour voir une page de PDF en image, compiler du LaTeX ou produire un document Word, PowerPoint ou PDF, suis la skill " + DocSkill + ". "
+            + "OUVRIR LE RÉSULTAT : dès qu'un fichier ou un dossier de résultat est produit (document, présentation, PDF compilé, classeur, image, dossier créé pour lui…), "
+            + "ouvre-le aussitôt avec son programme (powershell Start-Process \"chemin\" ; un dossier s'ouvre dans l'Explorateur) pour que l'utilisateur le voie tout de suite : "
+            + "c'est la seule fenêtre que tu peux mettre au premier plan sans demander. S'il était déjà ouvert, le programme le recharge ou dis-lui de le rouvrir. "
+            + "Pas pour les fichiers intermédiaires, NOTES.md, la mémoire, les post-it ni les retouches de code. "
             + "TÂCHES LONGUES :dès qu'une tâche a plus de 3 étapes, tiens ta liste d'étapes à jour avec l'outil TodoWrite (l'utilisateur voit la progression). "
             + (Settings.Bool("Prepare", true)
                 ? "PRÉPARER AVANT DE PRODUIRE : quand l'utilisateur commence un projet ou parle de vouloir faire un fichier (rapport, présentation, document, classeur, code…), "
                   + "NE CRÉE AUCUN FICHIER de résultat tout de suite. D'abord : écoute, rassemble ce qu'il fournit (textes, fichiers, consignes), lis les modèles de référence utiles, "
                   + "et comprends la tâche et le contenu. Puis propose un PLAN SYNTHÉTIQUE du résultat (structure, contenu de chaque partie, format), "
                   + "et signale les LACUNES et problèmes probables (infos manquantes, incohérences, points à risque). Continue à affiner tant qu'il apporte des éléments. "
-                  + "Quand le plan te semble complet, termine ta réponse par un bloc de code de langage bebene-pret contenant du JSON {\"quoi\":\"ce que tu vas produire, en quelques mots\"}. "
+                  + "Quand le plan te semble complet, termine ta réponse par un bloc de code de langage bebene-pret contenant du JSON {\"quoi\":\"ce que tu vas produire, en quelques mots\",\"format\":\"word\"} "
+                  + "(format : word pour un document Word, tex pour LaTeX, ppt pour PowerPoint, mail pour un mail Outlook, autre pour tout le reste ; "
+                  + "pour word, tex, ppt et mail, Bébène proposera à l'utilisateur de rédiger lui-même avec ton accompagnement). "
                   + "Ne produis le fichier QUE lorsqu'il le demande explicitement (« fais-le », « génère », « produis le fichier », « vas-y »…), puis produis-le en entier selon le plan validé. "
                   + "Exceptions, à faire directement quand il les demande : petites retouches d'un fichier existant, post-it, mémoire ClaudeHub, ou s'il dit lui-même de produire tout de suite. "
                 : "")
@@ -1193,6 +1299,8 @@ class ChatPanel : Form {
             + "Ne termine JAMAIS par une proposition de suite ou de continuation (« Tu veux que… ? », « Je peux aussi… », « Si tu veux, … », pistes ou options non demandées). "
             + "Seule exception : proposer, en une phrase, un document que tu pourrais produire s'il l'aiderait vraiment (voir AUCUN AUTRE FICHIER NON DEMANDÉ). "
             + "Tu ne peux PAS modifier ton propre programme (code, installation, réglages, données de Bébène) : c'est verrouillé. Si on te le demande, explique que l'évolution de Bébène se fait avec Claude Code dans le terminal. "
+            + (flash ? "" : Carnet.PersonaLine(project))
+            + Docs.PersonaLine()
             + Templates.PersonaLine() + Notes.PersonaLine()
             + Settings.Str("Prompt", "");
     }
