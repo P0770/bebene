@@ -21,7 +21,7 @@ using Microsoft.Web.WebView2.WinForms;
 // Le chat animé est dans Companion.cs.
 [assembly: System.Reflection.AssemblyTitle("Bébène")]
 [assembly: System.Reflection.AssemblyProduct("Bébène")]
-[assembly: System.Reflection.AssemblyVersion("1.61.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.62.0.0")]
 
 static class Program {
     public const string Version = "1.62";
