@@ -24,7 +24,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: System.Reflection.AssemblyVersion("1.61.0.0")]
 
 static class Program {
-    public const string Version = "1.61";
+    public const string Version = "1.62";
     public static bool OpenSetup;
     public static readonly uint Pid = (uint)Process.GetCurrentProcess().Id;   // identifiant de Bébène (lu une seule fois)   // --setup : ouvrir directement l'assistant d'installation
 
@@ -218,6 +218,38 @@ static class Program {
             }
             File.WriteAllText(args[1], sb.ToString(), Encoding.UTF8); return;
         }
+        if (args.Length == 2 && args[0] == "--synctest") {   // test : synchronisation entre PC (conversations surveillées + sessions copiées), dossiers temporaires
+            string tmp = Path.Combine(Path.GetTempPath(), "BebeneSyncTest-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+            Directory.CreateDirectory(tmp);
+            string cdir = Path.Combine(tmp, "conv");
+            Environment.SetEnvironmentVariable("BEBENE_CONVS", cdir);
+            Environment.SetEnvironmentVariable("BEBENE_SESSIONS", Path.Combine(tmp, "sessions"));
+            var sb = new StringBuilder(); var got = new List<string>();
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            Action<int> pump = ms => { var t0 = DateTime.Now; while ((DateTime.Now - t0).TotalMilliseconds < ms) { Application.DoEvents(); System.Threading.Thread.Sleep(20); } };
+            ConvStore.Save("c1", "{\"id\":\"c1\",\"title\":\"Un\",\"updated\":1}");
+            ConvStore.AllJson();
+            ConvStore.Watch(s => got.Add(s.Replace("\n", " ")));
+            ConvStore.Save("c1", "{\"id\":\"c1\",\"title\":\"Un bis\",\"updated\":2}");                       // écrit ici : pas renvoyé
+            pump(2500); sb.AppendLine("ici " + got.Count); got.Clear();
+            File.WriteAllText(Path.Combine(cdir, "c3.json"), "{\"id\":\"c3\",\"title\":\"Autre PC\",\"updated\":5}", new UTF8Encoding(false));   // l autre PC
+            File.WriteAllText(Path.Combine(cdir, "c1-PC-FIXE.json"), "{\"id\":\"c1\",\"title\":\"Conflit\",\"updated\":9}", new UTF8Encoding(false));   // copie de conflit OneDrive
+            pump(2500); sb.AppendLine("ext " + string.Join(" | ", got)); got.Clear();
+            File.Delete(Path.Combine(cdir, "c3.json"));
+            pump(2500); sb.AppendLine("supp " + string.Join(" | ", got));
+            sb.AppendLine("tout " + ConvStore.AllJson());
+            // sessions : copie vers le hub, puis retour sur un « autre PC » (locale absente)
+            string sid = Guid.NewGuid().ToString(), wdir = Path.Combine(tmp, "travail");
+            string lf = SessionSync.LocalFile(sid, wdir);
+            Directory.CreateDirectory(Path.GetDirectoryName(lf));
+            File.WriteAllText(lf, "{\"type\":\"user\",\"cwd\":\"x\"}\n", new UTF8Encoding(false));
+            long st = SessionSync.Push(sid, wdir);
+            File.Delete(lf);
+            bool p1 = SessionSync.Pull(sid, wdir), back = File.Exists(lf), p2 = SessionSync.Pull(sid, wdir);
+            sb.AppendLine("session push=" + (st > 0) + " pull=" + p1 + " revenue=" + back + " encore=" + p2);
+            try { Directory.Delete(Path.GetDirectoryName(lf), true); Directory.Delete(tmp, true); } catch { }
+            File.WriteAllText(args[1], sb.ToString(), Encoding.UTF8); return;
+        }
         if (args.Length == 2 && args[0] == "--storetest") {   // test : conversations en fichiers + rappels demandés + point du jour (dossiers temporaires)
             string tmp = Path.Combine(Path.GetTempPath(), "BebeneStoreTest-" + Guid.NewGuid().ToString("N").Substring(0, 6));
             Directory.CreateDirectory(tmp);
@@ -295,6 +327,24 @@ static class Program {
                 if (step == 0) { rc.Panel.TestSend("A", "Reponds juste: un"); rc.Panel.TestSend("B", "Reponds juste: deux"); step = 1; }
                 else if (step == 1 && dones >= 2) { rc.Panel.TestSend("A", "Reponds juste: trois"); step = 2; }
                 else if (step == 2 && dones >= 3 || (DateTime.Now - t0).TotalSeconds > 150) { tm.Stop(); File.WriteAllText(args[1], log.ToString()); rc.Panel.KillAll(); Application.Exit(); }
+            };
+            tm.Start(); Application.Run(); return;
+        }
+        if (args.Length == 2 && args[0] == "--injtest") {   // ajout pendant la tâche : 1) pendant un outil (même tour) 2) pendant la réponse finale (2e tour) → 1 seul rdone par tâche
+            var rc = new Companion(false); var hnd = rc.Handle; var log = new StringBuilder(); int dones = 0; var t0 = DateTime.Now; DateTime at = DateTime.MaxValue;
+            ChatPanel.PostHook = s => {
+                if (s.StartsWith("rdone\n") || s.StartsWith("injected\n")) lock (log) { if (s.StartsWith("rdone")) dones++; log.AppendLine(((int)(DateTime.Now - t0).TotalMilliseconds) + " ms " + s.Replace("\n", " | ")); }
+                else if (s.StartsWith("rline\n") && s.Contains("\"type\":\"result\"")) lock (log) log.AppendLine("   result " + Regex.Match(s, "\"result\":\"([^\"]*)\"").Groups[1].Value);
+            };
+            var tm = new System.Windows.Forms.Timer { Interval = 300 }; int step = 0;
+            tm.Tick += (s, e) => {
+                if (step == 0) { rc.Panel.TestSend("I", "Avec Bash, lance exactement : sleep 8 ; echo A. Puis donne juste la sortie."); at = DateTime.Now; step = 1; }
+                else if (step == 1 && (DateTime.Now - at).TotalSeconds > 5) { rc.Panel.TestInject("I", "Avec Bash, lance aussi : echo B. Donne sa sortie aussi."); step = 2; }
+                else if (step == 2 && dones >= 1) { lock (log) log.AppendLine("---"); rc.Panel.TestSend("I", "Écris un poème de 300 mots sur un chat, sans outil."); at = DateTime.Now; step = 3; }
+                else if (step == 3 && (DateTime.Now - at).TotalSeconds > 3) { rc.Panel.TestInject("I", "Avec Bash, lance : echo C. Donne sa sortie."); step = 4; }
+                else if (step == 4 && dones >= 2 && (DateTime.Now - at).TotalSeconds > 25) { lock (log) log.AppendLine("--- pendant la réflexion"); rc.Panel.TestSend("I", "Réfléchis d abord : combien font 17 fois 23 ? Ensuite, avec Bash, lance : sleep 6 ; echo D. Donne le calcul et la sortie."); at = DateTime.Now; step = 5; }
+                else if (step == 5 && (DateTime.Now - at).TotalSeconds > 0.5) { rc.Panel.TestInject("I", "Avec Bash, lance aussi : echo E. Donne sa sortie aussi."); step = 6; }
+                else if (step == 6 && dones >= 3 && (DateTime.Now - at).TotalSeconds > 25 || (DateTime.Now - t0).TotalSeconds > 300) { tm.Stop(); log.AppendLine("dones=" + dones); File.WriteAllText(args[1], log.ToString()); rc.Panel.KillAll(); Application.Exit(); }
             };
             tm.Start(); Application.Run(); return;
         }

@@ -54,6 +54,7 @@ class ChatPanel : Form {
         WorkDir = Settings.Str("WorkDir", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         if (!Directory.Exists(WorkDir)) WorkDir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         MakeWeb();
+        ConvStore.Watch(Post);                                       // conversations écrites par l autre PC (hub OneDrive) : à jour en direct
     }
     // la page reçoit l'historique avant ses propres scripts (window.__CONVS) : affichage immédiat, sans attendre un message
     void MakeWeb() {
@@ -725,6 +726,7 @@ class ChatPanel : Form {
             case "notedel": Notes.Delete(parts.Length > 1 ? parts[1] : ""); break;
             case "alwaysallow": AddAutoAllow(parts.Length > 1 ? parts[1] : ""); break;          // « Toujours » sur une carte de fin de tour
             case "permreply": { var sp = m.Split(new[] { '\n' }, 5); if (sp.Length >= 4) PermReply(sp[1], sp[2], sp[3], sp.Length == 5 ? sp[4] : ""); break; }
+            case "inject": { var sp = m.Split(new[] { '\n' }, 3); if (sp.Length == 3) Inject(sp[1], sp[2]); break; }   // inject\n<clé>\n<texte> : ajout pendant la tâche
             case "stop": StopRun(parts.Length > 1 ? parts[1] : ""); break;                       // stop\n<clé>
             case "drop": DropRun(parts.Length > 1 ? parts[1] : ""); break;                   // drop\n<clé> : conversation supprimée
             case "calm": Calm(parts.Length > 1 && parts[1].Length > 0 ? parts[1] : null); break;   // question / demande abandonnée
@@ -757,7 +759,7 @@ class ChatPanel : Form {
     // Chaque conversation de Bébène charge un hook PreToolUse qui bloque toute écriture ou commande visant Bébène.
     // Seul Claude Code lancé par l'utilisateur dans le terminal (sans ce hook) fait évoluer Bébène.
     // Le hook est ClaudeCompanion.exe --garde (≈ 0,1 s par action ; l ancien script PowerShell coûtait ≈ 0,7 s à CHAQUE action).
-    static readonly string[] Guarded = { "claudehub/projets/claude-companion", "claude-companion", "claudecompanion" };
+    static readonly string[] Guarded = { "claudehub/projets/claude-companion", "claude-companion", "claudecompanion", "claudehub/.bebene" };
     public static int Guard() {
         string s = "";
         try {
@@ -953,6 +955,10 @@ class ChatPanel : Form {
     // Si les réglages de lancement changent (autorisations, mode autonome, modèle…), la session est relancée avec --resume.
     class Runner {
         public string Key, Sig = "", Model = "", HandKind = ""; public bool Busy, Asking, Hand, Stopping, Lite, LowEffort, Forgotten; public int Done, Total;
+        public int Sent, Seen;                             // messages envoyés dans le tour / repris par Claude (écho --replay-user-messages)
+        public string Dir = "";                            // dossier de travail de la session (où Claude Code range son .jsonl)
+        public long Stamp;                                 // date de la copie de la session dans le hub, vue par ce PC (SessionSync)
+        public readonly List<string> Held = new List<string>();   // ajouts gardés jusqu au prochain outil ou à la fin du tour (écrits pendant la réflexion, Claude abandonnait la 1re demande)
         public bool Auto; public readonly HashSet<string> Granted = new HashSet<string>(); public readonly Dictionary<string, object[]> Pending = new Dictionary<string, object[]>();
         public readonly object InLock = new object();
         public Process P; public readonly StringBuilder Err = new StringBuilder(); public DateTime Used = DateTime.Now, FlagAt = DateTime.MinValue;
@@ -989,6 +995,7 @@ class ChatPanel : Form {
     void KillTree() { foreach (var r in runners.Values) KillProc(r.P); }
     public void KillAll() { KillTree(); }
     public void TestSend(string key, string text) { var lw = Companion.LastWindow; Companion.LastWindow = ""; Send(key, text, false, "", "", true, ""); Companion.LastWindow = lw; }
+    public void TestInject(string key, string text) { Inject(key, text); }
     public void TestPerm(string key, string id, string how) { PermReply(key, id, how, ""); }
     public int RunnerPid(string key) { Runner r; return runners.TryGetValue(key, out r) && r.P != null ? r.P.Id : 0; }
     void PostDone(string key, string code, string err) { Post("rdone\n" + key + "\n" + code + "\n" + err); }
@@ -1068,18 +1075,54 @@ class ChatPanel : Form {
             r.Auto = autonomous;
             foreach (var a in (allowed ?? "").Split(',')) if (Regex.IsMatch(a, "^[A-Za-z][A-Za-z0-9_-]*$")) r.Granted.Add(a);
         }
+        bool hasSid = Regex.IsMatch(sessionId, "^[0-9a-fA-F-]{36}$");
         if (r.P != null && (r.P.HasExited || r.Sig != args)) Retire(r);                   // réglages changés : on relance la session
+        if (r.P != null && hasSid && SessionSync.Stamp(sessionId) > r.Stamp) Retire(r);    // l autre PC a continué la conversation : reprise depuis sa copie
         if (r.P == null) {
-            string full = args + (Regex.IsMatch(sessionId, "^[0-9a-fA-F-]{36}$") ? " --resume " + sessionId : "");
-            if (!StartRunner(r, full, RunDir(sessionId, flash, project))) return;
-            r.Sig = args; r.Model = model;
+            string full = args + (hasSid ? " --resume " + sessionId : "");
+            string dir = RunDir(sessionId, flash, project);
+            if (hasSid && SessionSync.Pull(sessionId, dir)) lock (sessionDirs) sessionDirs[sessionId] = dir;   // session venue de l autre PC
+            if (!StartRunner(r, full, dir)) return;
+            r.Sig = args; r.Model = model; r.Dir = dir; r.Stamp = hasSid ? SessionSync.Stamp(sessionId) : 0;
         }
         r.Lite = model == "haiku"; r.LowEffort = effort == "low";
         r.Busy = true; r.Asking = r.Hand = false; r.Stopping = false; r.Done = r.Total = 0; r.Used = DateTime.Now; lock (r.Err) r.Err.Clear();
         lock (r.Granted) r.Pending.Clear();                                              // demandes d accord d un tour précédent : sans objet
+        r.Sent = 1; r.Seen = 0; lock (r.InLock) r.Held.Clear();
         string msg = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "type", "user" }, { "message", new Dictionary<string, object> { { "role", "user" }, { "content", text } } } });
         WriteIn(r, r.P, msg);   // Claude s'est arrêté tout de suite : son message d'erreur arrivera par « rdone »
         UpdateCat(false, 0);
+    }
+    // ---- ajout PENDANT une tâche : le message part dans la session en cours (entrée stream-json) ----
+    // Claude Code le prend au prochain arrêt entre deux actions et l ajoute à la demande en cours (un seul tour) ;
+    // s il arrive pendant la réponse finale, Claude le traite juste après dans un 2e tour : le tour ne finit pas avant (Sent / Seen).
+    void Inject(string key, string text) {
+        Runner r; text = (text ?? "").Trim();
+        if (text.Length == 0 || !runners.TryGetValue(key ?? "", out r) || !r.Busy || r.Stopping || r.P == null || r.P.HasExited) { Post("injected\n" + key + "\n0"); return; }
+        text = "[Ajout de l'utilisateur PENDANT ta tâche, à " + DateTime.Now.ToString("HH:mm") + " : fais-le EN PLUS de la demande d'origine (ou ajuste-la), sans abandonner ce qui reste à faire. Ne répète pas ce que tu as déjà écrit : l utilisateur le voit déjà.]\n" + text;
+        string msg = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "type", "user" }, { "message", new Dictionary<string, object> { { "role", "user" }, { "content", text } } } });
+        r.Sent++; r.Used = DateTime.Now;
+        lock (r.InLock) r.Held.Add(msg);   // pas tout de suite : envoyé quand Claude lance un outil (pris avec son résultat) ou à la fin du tour (2e tour)
+        Post("injected\n" + key + "\n1");
+    }
+    // écho d un message de l utilisateur (pas un résultat d outil, pas une sous-tâche) : Claude l a pris
+    static bool IsPrompt(string json) {
+        try {
+            var o = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(json) as Dictionary<string, object>; object t, par, m, c;
+            if (o == null || !o.TryGetValue("type", out t) || Convert.ToString(t) != "user") return false;
+            if (o.TryGetValue("parent_tool_use_id", out par) && par != null) return false;
+            if (!o.TryGetValue("message", out m) || !(m is Dictionary<string, object>) || !((Dictionary<string, object>)m).TryGetValue("content", out c)) return false;
+            if (c is string) return true;
+            var a = c as object[]; if (a == null) return false;
+            foreach (var x in a) { var e = x as Dictionary<string, object>; object ty; if (e != null && e.TryGetValue("type", out ty) && Convert.ToString(ty) == "tool_result") return false; }
+            return true;
+        } catch { return false; }
+    }
+    // envoie les ajouts gardés (Inject) : Claude lance un outil ou a fini son tour
+    static bool FlushHeld(Runner r, Process p) {
+        string[] h; lock (r.InLock) { if (r.Held.Count == 0) return false; h = r.Held.ToArray(); r.Held.Clear(); }
+        foreach (var m in h) WriteIn(r, p, m);
+        return true;
     }
     static void WriteIn(Runner r, Process p, string json) {
         try {
@@ -1185,11 +1228,17 @@ class ChatPanel : Form {
                 if (d.Contains("bebene-main")) { r.Hand = true; r.FlagAt = DateTime.Now; r.HandKind = Regex.IsMatch(d, "bebene-main[^`]*(ecran|écran)") ? "ecran" : "souris"; }
                 if (d.Contains("bebene-rappel")) MyReminders.AddFrom(AssistantText(d));
             }
+            if (d.Contains("\"type\":\"user\"") && !d.Contains("\"tool_use_id\"") && IsPrompt(d)) r.Seen++;   // message (d origine ou ajouté) pris par Claude
+            if (d.Contains("\"type\":\"tool_use\"") && TopType(d) == "assistant") FlushHeld(r, p);   // outil lancé : l ajout sera pris avec son résultat, dans le même tour
             if (d.Contains("\"rate_limit_event\"")) lastQuotaAt = DateTime.Now;              // quota connu : pas besoin de le mesurer
             Post("rline\n" + key + "\n" + d);
             if (type == "result") {                                                            // fin du tour : la session reste ouverte pour le message suivant
+                var sm = Regex.Match(d, "\"session_id\":\"([0-9a-fA-F-]{36})\"");
+                if (sm.Success && r.Dir.Length > 0) { string sid = sm.Groups[1].Value, sdir = r.Dir; System.Threading.Tasks.Task.Run(() => { r.Stamp = SessionSync.Push(sid, sdir); }); }   // copie pour l autre PC
                 try { OnUi(() => {
                     if (r.P != p || !r.Busy) return;
+                    if (FlushHeld(r, p)) return;                                               // ajout gardé (aucun outil depuis) : envoyé maintenant = 2e tour
+                    if (r.Seen < r.Sent) return;                                               // message ajouté pas encore pris : Claude enchaîne un 2e tour
                     r.Busy = false; r.Used = DateTime.Now; PostDone(key, "0", ""); UpdateCat(true, 0);
                 }); } catch { }
             }
@@ -1221,7 +1270,7 @@ class ChatPanel : Form {
     string BuildArgs(bool flash, string project, string model) {
         // accord demandé PENDANT le tour (--permission-prompt-tool stdio, voir OnControl) ; « tout autoriser » et les accords
         // de la conversation sont appliqués par Bébène, hors des arguments : les changer ne relance plus Claude
-        string args = "-p --input-format stream-json --output-format stream-json --verbose " + (Settings.Bool("Stream", true) ? "--include-partial-messages " : "") + "--permission-mode acceptEdits --permission-prompt-tool stdio";
+        string args = "-p --input-format stream-json --output-format stream-json --verbose " + (Settings.Bool("Stream", true) ? "--include-partial-messages " : "") + "--replay-user-messages --permission-mode acceptEdits --permission-prompt-tool stdio";
         // « ne plus demander » (réglage AutoAllow) : appliqué dans OnControl, hors des arguments (le changer ne relance pas Claude)
         var allow = new List<string>();
         // regarder l écran : toujours permis (lecture seule), sans carte d accord

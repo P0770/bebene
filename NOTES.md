@@ -2,6 +2,35 @@
 
 Compagnon de bureau Windows : un chat noir animé, et une fenêtre de discussion qui passe par Claude Code (`claude -p`).
 
+## 2026-12-10 : CONVERSATIONS SYNCHRONISÉES ENTRE PC (dans la 1.62, compilée sur le PC fixe, PAS ENCORE POUSSÉE)
+- Demande de Mattéo : les projets suivaient déjà OneDrive, mais pas l historique des conversations (local : %LOCALAPPDATA%\ClaudeCompanion\conversations).
+- Conversations.cs : ConvStore.Dir = Hub\.bebene\conversations (BEBENE_CONVS pour les tests). Migrate() au 1er AllJson : copie des fichiers locaux (si absents ou plus récents), marqueur copie-hub.txt dans l ancien dossier (gardé comme sauvegarde). Copie de conflit OneDrive (« id-PC.json ») ignorée : id interne ≠ nom du fichier (InnerId).
+- Surveillance : ConvStore.Watch(Post) (FileSystemWatcher, regroupement 1,5 s) ; known[id] = empreinte du contenu écrit/lu ici → seuls les changements de l autre PC partent : convext\n<json> / convgone\n<id>. ui.html : convext remplace la conversation si updated plus grand et aucune tâche n y tourne ici (sinon ignoré, la nôtre sera réécrite) ; affichée → fil redessiné ; convgone → retirée (nouvelle conversation si c était l affichée).
+- Sessions : SessionSync (Conversations.cs). À chaque « result » : copie du .jsonl (~/.claude/projects/<dossier encodé>/<sid>.jsonl) vers Hub\.bebene\sessions (BEBENE_SESSIONS). Avant --resume : Pull si la copie du hub est plus récente ou si la locale manque (copiée sous ClaudeProjDir(RunDir), sessionDirs fixé). Runner.Dir/Stamp : session ouverte alors que l autre PC a continué → relancée (Retire) pour reprendre la version à jour.
+- Gardien : « claudehub/.bebene » ajouté à Guarded.
+- Test CLI --synctest + « conversations synchronisées entre PC » (tests.ps1). fonctions.json : entrée 1.62. Tous les tests C# OK ; tests de page NON lancés sur le PC fixe (Edge absent de Program Files) → syntaxe JS vérifiée avec node (vm.Script).
+- Lancer depuis bash : TEMP en chemin court (MATTO~1) casse build/tests → $env:TEMP="$env:LOCALAPPDATA\Temp".
+- Migration faite sur le PC fixe (6 conversations). Le portable doit aussi avoir la 1.62 (après publication, ou build.ps1 là-bas) pour que ça marche dans les 2 sens.
+- À FAIRE : tests de page sur le portable, test réel fixe ↔ portable, puis publier la 1.62.
+
+## 2026-12-03 : AJOUT PENDANT UNE TÂCHE + DÉFILEMENT LIBRE (Version 1.62 compilée, tous les tests OK, PAS ENCORE POUSSÉE)
+- Testé à la main (node, Haiku, stream-json) : un message écrit sur l entrée de la session PENDANT un outil est intégré au tour en cours (1 seul result, les 2 demandes faites) ; écrit pendant la réponse finale texte → result du 1er tour puis 2e tour automatique. --replay-user-messages renvoie l écho du message quand Claude le prend (dans les 2 cas).
+- Discussion.cs : commande inject
+<clé>
+<texte> → Inject() écrit le message (préfixe « Ajout de l utilisateur PENDANT ta tâche… ») ; Runner.Sent/Seen ; Seen++ sur écho user (IsPrompt : pas tool_result, pas de parent_tool_use_id) ; à « result », le tour ne finit pas si Seen < Sent. Réponse injected
+<clé>
+1|0. BuildArgs : + --replay-user-messages (sessions ouvertes relancées une fois, Sig change).
+- ui.html : submit pendant busy (sans carte d accord) → ligne « ➕ Ajouté pendant la tâche », turn.req et carnetQ complétés, post inject ; si 0 (tâche finie) → note + texte remis dans la saisie. Bouton : Arrêter si champ vide, sinon Ajouter. scroll(force) : suit le bas seulement si stick (écouteur scroll en capture sur document car log change d élément) ; scroll(true) à l envoi et au changement de conversation ; rien en fond (inBg).
+- fonctions.json : entrée « Ajouter une demande pendant une tâche » (depuis 1.62).
+- Test réel ClaudeCompanion.exe --injtest <sortie> (Program.cs, TestInject) : ajout pendant un outil → result A
+B, 1 rdone ; ajout pendant la réponse finale → 2 result, 1 seul rdone à la fin. Consigne ajoutée : « Ne répète pas ce que tu as déjà écrit » (sinon le 1er texte était recopié).
+- Test de page « ajout pendant la tâche · défilement libre » (tests.ps1).
+- 2026-12-04, retour de Mattéo, 2 bugs :
+  - Un ajout envoyé pendant la RÉFLEXION faisait abandonner la 1re demande (Claude répondait à l ajout puis disait ne pas avoir fini). FIX Discussion.cs : Inject ne l écrit plus tout de suite ; il le garde dans Runner.Held. FlushHeld l envoie dès qu un message assistant contient un tool_use (il est alors pris avec le résultat de l outil), ou bien au « result » (ce qui lance un 2e tour).
+  - Défilement : avec un seuil de 60 px, une petite remontée était encore ramenée en bas. FIX ui.html : un geste vers le haut (molette deltaY<0, PageUp/↑/Home, tactile, glisser la barre) décroche tout de suite ; on raccroche seulement à moins de 8 px du bas.
+  - Compilé, tous les tests OK. Test de page « défilement libre » adapté : molette vers le haut, puis remontée de 30 px gardée. --injtest : 3e cas ajouté (ajout envoyé à 0,5 s, pendant la réflexion), résultat 391 + D + E dans un seul tour, dones=3.
+- À FAIRE : test en vrai par Mattéo, puis pousser (publier) la 1.62.
+
 ## v1.61 POUSSÉE (2026-12-02, commit 7e060eb, Release v1.61 publiée par la CI, tests OCR OK aussi sur GitHub) — revue globale :
 - Journal : erreurs « compte HES-SO Outlook » = anciennes (19.11, message disparu du code). BLOCAGES courts (3-7 s) = pile au repos (WaitMessage/PeekMessage) → PC occupé ou sortie de veille, pas Bébène ; longs (> 2 000 s) = veille. Rien à corriger.
 - Mémoire : Bébène 88 Mo ; WebView2 ~120 Mo actifs (GPU 114 Mo privés, rendu 83) ; claude.exe 251 Mo = session de conversation, fermée après 10 min sans message (déjà en place). Seul levier restant : --disable-gpu (~100 Mo) → NON (rendu logiciel, CPU). Déjà : un seul environnement WebView2, MemoryUsageTargetLevel Low quand caché.

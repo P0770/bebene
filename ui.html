@@ -979,7 +979,7 @@ function withRun(key, fn) {                            // exécute fn dans le co
 }
 function showLog(el) {                                 // met ce fil à l'écran à la place du précédent
   if (el === log) return;
-  log.removeAttribute('id'); log.replaceWith(el); el.id = 'log'; log = el;
+  log.removeAttribute('id'); log.replaceWith(el); el.id = 'log'; log = el; stick = true;
 }
 function park() {                                      // la conversation affichée part en fond (si elle travaille encore)
   if (live) { const d = live; liveEnd(); if (d.parentNode) d.remove(); }   // l'aperçu en direct sera remplacé par le message complet
@@ -1352,14 +1352,32 @@ function askMove(el, id) {
 function refresh() {
   if (inBg) return;
   $('#empty').style.display = log.children.length ? 'none' : 'flex';
+  const stopMode = busy && !input.value.trim();                       // tâche en cours + texte tapé : le bouton ajoute le message à la tâche
   send.disabled = compacting || (!busy && !input.value.trim());
-  send.classList.toggle('stop', busy);
-  $('#ico-send').style.display = busy ? 'none' : '';
-  $('#ico-stop').style.display = busy ? '' : 'none';
-  send.title = busy ? 'Arrêter' : 'Envoyer (Entrée)';
+  send.classList.toggle('stop', stopMode);
+  $('#ico-send').style.display = stopMode ? 'none' : '';
+  $('#ico-stop').style.display = stopMode ? '' : 'none';
+  send.title = stopMode ? 'Arrêter' : busy ? 'Ajouter à la tâche en cours (Entrée)' : 'Envoyer (Entrée)';
   $('#orb').classList.toggle('busy', busy);
 }
-function scroll() { log.scrollTop = log.scrollHeight; }
+// Défilement automatique seulement si on lisait déjà le bas : pendant une tâche, on peut remonter relire sans être ramené en bas.
+// « stick » suit la position choisie par l'utilisateur (le contenu qui s'ajoute ne déclenche pas « scroll ») ; force = action de l'utilisateur.
+let stick = true;
+// Le moindre geste vers le haut (molette, touche, glisser la barre) décroche tout de suite ; on ne raccroche qu'en revenant tout en bas.
+let logDrag = false;
+const inLog = t => t && t.closest && t.closest('#log') === log;
+const unstick = () => { stick = false; };
+document.addEventListener('wheel', e => { if (e.deltaY < 0 && inLog(e.target)) unstick(); }, { capture: true, passive: true });
+document.addEventListener('keydown', e => { if (['PageUp', 'ArrowUp', 'Home'].includes(e.key) && (inLog(e.target) || e.target === document.body)) unstick(); }, true);
+document.addEventListener('pointerdown', e => { if (e.target === log) logDrag = true; }, true);   // clic sur la barre de défilement de log
+document.addEventListener('pointerup', () => { logDrag = false; }, true);
+document.addEventListener('touchmove', e => { if (inLog(e.target)) unstick(); }, { capture: true, passive: true });
+document.addEventListener('scroll', e => {
+  if (e.target !== log) return;
+  const gap = log.scrollHeight - log.scrollTop - log.clientHeight;
+  if (gap < 8) stick = true; else if (logDrag) stick = false;
+}, { capture: true, passive: true });   // log change d'élément (showLog)
+function scroll(force) { if (inBg) return; if (force || stick) { log.scrollTop = log.scrollHeight; stick = true; } }   // tâche en fond : ne touche pas à la position affichée
 function el(cls, html, parent) {
   const d = document.createElement('div'); d.className = cls; d.innerHTML = html;
   (parent || log).appendChild(d); return d;
@@ -1436,6 +1454,7 @@ function compacted(ok, pre, post_) {
   const q = queued.get(rkey);
   if (q) { queued.delete(rkey); q.note.remove(); const keep = input.value; submit(q.text, undefined, false, true); input.value = keep; autosize(); }
 }
+const injecting = new Map();                                         // clé de conversation → dernier ajout envoyé pendant la tâche
 const queued = new Map();                                            // clé de conversation → message tapé pendant le résumé
 function submit(text, allowed, silent, noDraft) {
   text = (text || input.value).trim();
@@ -1446,7 +1465,16 @@ function submit(text, allowed, silent, noDraft) {
   }
   if (busy && !silent && text) {                                      // Claude attend un accord : écrire = refuser en lui expliquant pourquoi
     const pc = log.querySelector('.approve[data-req]');
-    if (pc && pc._ans) { pc._ans('no', text); input.value = ''; store.set('draftText', ''); autosize(); scroll(); return; }
+    if (pc && pc._ans) { pc._ans('no', text); input.value = ''; store.set('draftText', ''); autosize(); scroll(true); return; }
+    if (cur && !compacting) {                                         // tâche en cours : le message s'ajoute à la demande (Claude le prend entre deux actions)
+      if (!noDraft && DRAFT.items.length) text += draftContext(takeDraft());
+      injecting.set(rkey, text);
+      addToCur('tool keep inj', '<i></i><span>➕ Ajouté pendant la tâche · ' + esc(text.split('\n')[0]) + '</span>');
+      if (turn) turn.req += '\n\n(ajout) ' + text;
+      if (carnetQ.has(rkey)) carnetQ.set(rkey, carnetQ.get(rkey) + '\n\n(ajout) ' + text);
+      post('inject\n' + rkey + '\n' + text);
+      input.value = ''; store.set('draftText', ''); autosize(); refresh(); scroll(true); return;
+    }
   }
   if (busy || compacting || !text) return;
   if (!silent && !noDraft && DRAFT.items.length) text += draftContext(takeDraft());   // question tapée sur ce que le raccourci a capturé (texte, dossiers…)
@@ -1460,7 +1488,7 @@ function submit(text, allowed, silent, noDraft) {
   if (!silent) carnetQ.set(rkey, text);                               // l échange partira au carnet de bord à la fin du tour
   if (!silent) { input.value = ''; store.set('draftText', ''); autosize(); el('msg user', esc(text)); decorate(); }
   cur = el('msg bot', '<div class="typing"><span></span><span></span><span></span></div>');
-  busy = true; gotResult = false; denials = []; pendingAsk = null; pendingReady = null; pendingHand = null; pgStart(cur); refresh(); scroll();
+  busy = true; gotResult = false; denials = []; pendingAsk = null; pendingReady = null; pendingHand = null; pgStart(cur); refresh(); scroll(true);
   if (conv) conv.attn = '';
   if (accPlan.has(rkey)) speed('sonnet', 'medium');                   // plan d écriture accompagnée (et ses retouches) : Sonnet, rapide
   post('send\n' + rkey + '\n' + (auto.checked || autoAll ? 1 : 0) + '\n' + sid + '\n' + (allowed || [...granted].join(',')) + '\n' + (flash ? 1 : 0) + '\n' + project + '\n' + text);
@@ -1507,11 +1535,10 @@ const liveCut = t => {
 };
 function liveStart() { if (!cur) return; hideSearch(); live = addToCur('md live', ''); liveText = ''; liveShown = 0; }
 function liveRender() {
-  const near = log.scrollHeight - log.scrollTop - log.clientHeight < 90;   // on ne fait défiler que si on lisait déjà le bas
   live.innerHTML = md(liveCut(liveText).slice(0, liveShown));
   const ps = live.querySelectorAll('p,li,h1,h2,h3,h4,h5'), tgt = ps.length ? ps[ps.length - 1] : live;
   if (!tgt.closest('pre')) tgt.insertAdjacentHTML('beforeend', '<span class="lc"></span>');
-  if (near) scroll();
+  scroll();                                                            // ne suit le bas que si on y lisait (stick)
 }
 function liveTick(ts) {
   liveRaf = 0; if (!live) return;
@@ -1793,7 +1820,7 @@ function openConv(c) {
   }
   c.attn = ''; persist();
   store.set('cur', c.id); post('sid\n' + sid);
-  decorate(); applyMode(); refresh(); scroll(); closeMenu();
+  decorate(); applyMode(); refresh(); scroll(true); closeMenu();
 }
 function applyMode() {
   if (inBg) return;
@@ -2730,6 +2757,16 @@ window.chrome.webview.addEventListener('message', e => {
     const [key, id] = kv(v);
     withRun(key, () => { const c = log.querySelector('.approve[data-req="' + CSS.escape(id) + '"]'); if (c) { delete c.dataset.req; c._ans = null; permDone(c, '✅ Autorisé', ''); } });
   }
+  else if (k === 'injected') {                                       // injected\n<clé>\n<1|0> : ajout pris par la session, ou trop tard (tâche finie)
+    const [key, ok] = kv(v);
+    withRun(key, () => {
+      const t = injecting.get(rkey); injecting.delete(rkey);
+      if (ok === '1' || !t) return;
+      el('note', '➕ La tâche venait de se terminer : ton ajout n’est pas parti. Il est remis dans la zone de saisie.');
+      if (!inBg && !input.value.trim()) { input.value = t; autosize(); refresh(); }
+      scroll();
+    });
+  }
   else if (k === 'rdone') { const [key, r] = kv(v), [code, err] = kv(r); withRun(key, () => finish(code, err)); }
   else if (k === 'compacted') { const [key, r] = kv(v), p = r.split('\n'); withRun(key, () => compacted(p[0] === '1', +p[1], +p[2])); }
   else if (k === 'openconv') {                                       // clic sur une notification Windows
@@ -2755,6 +2792,31 @@ window.chrome.webview.addEventListener('message', e => {
       newChat({ project: '' }); Object.keys(VIEWS).forEach(id => { if (gone.has(id)) delete VIEWS[id]; });
     }
     projects = projects.filter(p => p !== n); persist(); renderMenu();
+  }
+  // conversation écrite par l'autre PC (hub OneDrive) : remplace la nôtre si elle est plus récente et qu'aucune tâche n'y tourne ici
+  else if (k === 'convext') {
+    let c; try { c = JSON.parse(v); } catch { return; }
+    if (!c || !c.id) return;
+    const ex = convs.find(x => x.id === c.id), vw = ex && viewOf(ex);
+    if (ex && ((+c.updated || 0) <= (+ex.updated || 0) || (vw && (vw.busy || vw.compacting)) || (ex === conv && (busy || compacting)))) return;
+    if (ex) { Object.keys(ex).forEach(f => delete ex[f]); Object.assign(ex, c); if (vw) delete VIEWS[vw.rkey]; }
+    else convs.push(c);
+    const t = ex || c; sent.set(t.id, snapOf(t));
+    if (t === conv && !flash) {                                        // affichée : on redessine le fil
+      sid = t.sid || ''; project = t.project || ''; granted = new Set(t.granted || []); autoAll = !!t.autoAll;
+      log.innerHTML = t.hist || ''; tidyAll(); log.querySelectorAll('.approve .ab').forEach(b => b.outerHTML = '<div style="color:var(--muted)">Demande expirée.</div>'); reviveAsks();
+      post('sid\n' + sid); decorate(); applyMode(); scroll();
+    }
+    convs.sort((a, b) => b.updated - a.updated); renderMenu();
+  }
+  else if (k === 'convgone') {                                         // supprimée sur l'autre PC
+    const ex = convs.find(x => x.id === v); if (!ex) return;
+    if (ex === conv && (busy || compacting)) return;                   // une tâche y tourne ici : on la garde (elle sera réenregistrée)
+    const vw = viewOf(ex); if (vw && (vw.busy || vw.compacting)) return;
+    if (vw) delete VIEWS[vw.rkey];
+    sent.delete(v); convs = convs.filter(x => x !== ex);
+    if (ex === conv) { post('drop\n' + rkey); conv = null; newChat({ project }); }
+    renderMenu();
   }
   else if (k === 'accomplist') { try { accList(JSON.parse(v)); } catch { } }
   else if (k === 'accompconsigne') { el('note', '✍️ Bébène prépare le document : tout sauf les passages que tu vas rédiger.'); speed('sonnet', 'low'); submit(v, '', true); }   // fichier = travail mécanique : effort léger
@@ -2841,7 +2903,8 @@ function listHint() {
 }
 input.addEventListener('keyup', listHint); input.addEventListener('click', listHint);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (anyPop()) closePops(); else post('hide'); } });
-send.onclick = () => busy ? post('stop\n' + rkey) : submit();
+send.onclick = () => busy && !input.value.trim() ? post('stop\n' + rkey) : submit();
+input.addEventListener('input', () => { if (busy) refresh(); });   // bouton Arrêter ↔ Ajouter
 $('#new').onclick = () => newChat({ project: project });
 $('#acc').onclick = () => accStart();
 $('#carnet').onclick = () => carnetStart();

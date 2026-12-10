@@ -205,6 +205,11 @@ $st = if (Test-Path "$out\store.txt") { Get-Content "$out\store.txt" -Encoding U
 Result 'historique en fichiers' (($st -join "`n") -match 'convs \[\{"id":"c1","title":"Un bis"\}\]') ($st -join ' / ')
 Result 'rappels demandés' (($st -join "`n") -match 'ajoutes 2 \| du Sortir le linge \| encore -') ($st -join ' / ')
 Result 'point du jour (données)' (($st -join "`n") -match 'brief \{"date":"[^"]+","today":\[.*"rappels":\[\]\}') ($st -join ' / ')
+# synchronisation entre PC : conversation écrite par l autre PC renvoyée à la page, copie de conflit ignorée, session copiée par le hub
+Remove-Item "$out\sync.txt" -ErrorAction SilentlyContinue
+RunApp @('--synctest', "$out\sync.txt") | Out-Null
+$sy = if (Test-Path "$out\sync.txt") { (Get-Content "$out\sync.txt" -Encoding UTF8) -join "`n" } else { '' }
+Result 'conversations synchronisées entre PC' ($sy -match 'ici 0' -and $sy -match 'ext convext \{"id":"c3","title":"Autre PC","updated":5\}' -and $sy -notmatch 'Conflit' -and $sy -match 'supp convgone c3' -and $sy -match 'tout \[\{"id":"c1","title":"Un bis","updated":2\}\]' -and $sy -match 'session push=True pull=True revenue=True encore=False') ($sy -replace "`n", ' / ')
 
 # 3) pages HTML : chargement sans erreur JS, menus, scénario multitâche (réponses de Claude simulées)
 if (-not $edge) { Result 'pages HTML' $false 'Edge introuvable' }
@@ -288,6 +293,18 @@ else {
         'var bg=VIEWS[kA]&&!VIEWS[kA].busy&&VIEWS[kA].conv.attn==="hand"&&rkey===kB&&busy;' +
         'send("rdone\n"+kB+"\n0\n");openConv(VIEWS[kA].conv);var re=rkey===kA&&!!$("#log .ask.hand")&&!!$("#log .plan");' +
         'document.title="R:"+bg+re+JSON.stringify(__err)') 'R:truetrue[]'
+    # v1.62 : message tapé pendant la tâche → ajouté à la demande (inject) ; trop tard → remis dans la saisie ; relire sans être ramené en bas
+    PageTest 'ajout pendant la tâche · défilement libre' 'ui.html' (
+        'const sd=m=>__h({data:m});const asst=t=>JSON.stringify({type:"assistant",message:{content:[{type:"text",text:t}]}});' +
+        'input.value="Fais A";submit();const k=rkey;var stop=send.classList.contains("stop");' +
+        'input.value="Ajoute B";input.dispatchEvent(new Event("input"));var add=!send.classList.contains("stop");submit();' +
+        'var inj=__posts.includes("inject\n"+k+"\nAjoute B")&&!!$("#log .inj")&&busy&&input.value===""&&send.classList.contains("stop");' +
+        'sd("rline\n"+k+"\n"+asst("x\n\n".repeat(300)));log.dispatchEvent(new WheelEvent("wheel",{deltaY:-100,bubbles:true}));' +
+        'var t0=log.scrollTop=log.scrollHeight-log.clientHeight-30;t0=log.scrollTop;log.dispatchEvent(new Event("scroll"));' +
+        'sd("rline\n"+k+"\n"+asst("y\n\n".repeat(300)));var keep=log.scrollTop===t0&&log.scrollHeight-log.scrollTop-log.clientHeight>100;' +
+        'input.value="Ajoute C";submit();sd("injected\n"+k+"\n0");var back=input.value==="Ajoute C"&&log.scrollTop>0;' +
+        'sd("rdone\n"+k+"\n0\n");var kept=!!$("#log .inj");' +
+        'document.title="R:"+[stop,add,inj,keep,back,kept].join("|")+JSON.stringify(__err)') 'R:true|true|true|true|true|true[]'
     # v1.50 : recherches temporaires, pause de quota, sous-groupes, clic droit .txt, titre manuel, ⚙ dans le rond
     $sim = 'const send=m=>__h({data:m});const tu=(n,i)=>JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",name:n,input:i}]}});' +
            'const asst=t=>JSON.stringify({type:"assistant",message:{content:[{type:"text",text:t}]}});'
