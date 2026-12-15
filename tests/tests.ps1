@@ -42,9 +42,10 @@ RunApp @('--guardtest', "$out\guard.json") | Out-Null
 $gp = if (Test-Path "$out\guard.json") { (Get-Content "$out\guard.json" -Raw).Trim() } else { '' }   # chemin du fichier de réglages du gardien
 $g = if ($gp -and (Test-Path $gp)) { Get-Content $gp -Raw } else { '' }
 Result 'gardien prêt' ($g -match 'PreToolUse' -and $g -match 'garde') "settings du gardien inattendus"
-function GuardExit($json) {
+function GuardExit($json, $run = '') {
   $psi = New-Object Diagnostics.ProcessStartInfo $exe, '--garde'
   $psi.UseShellExecute = $false; $psi.RedirectStandardInput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
+  if ($run) { $psi.EnvironmentVariables['BEBENE_RUN'] = $run }
   $gpr = [Diagnostics.Process]::Start($psi); $gpr.StandardInput.Write($json); $gpr.StandardInput.Close()
   $gpr.StandardError.ReadToEnd() | Out-Null; $gpr.WaitForExit(); $gpr.ExitCode
 }
@@ -53,6 +54,34 @@ $gBlock = GuardExit '{"tool_input":{"file_path":"C:\\Users\\x\\ClaudeCompanion\\
 $gFree = GuardExit '{"tool_input":{"command":"ls Documents"},"cwd":"C:\\Users\\x"}'
 Result 'gardien : bloque Bébène, laisse le reste' ($gBlock -eq 2 -and $gFree -eq 0) "codes $gBlock / $gFree"
 Write-Host ("        gardien : {0} ms par action" -f [int]($sw.ElapsedMilliseconds / 2))
+
+# verrou « préparer avant de produire » : nouveau document bloqué sans autorisation du tour ; existant, NOTES.md, hors Bébène = libres
+$prep = (Get-ItemProperty HKCU:\Software\ClaudeCompanion -Name Prepare -ErrorAction SilentlyContinue).Prepare
+if ($prep -eq 0) { Write-Host "        verrou de production non testé (réglage Préparer coupé)" }
+else {
+  $run = [guid]::NewGuid().ToString('N'); $permit = Join-Path $env:LOCALAPPDATA "ClaudeCompanion\produire\$run"
+  $dd = Join-Path $out 'doclock'; New-Item -ItemType Directory -Force $dd | Out-Null; Set-Content "$dd\existe.docx" 'x'
+  $j = { param($tool, $k, $v) '{"tool_name":"' + $tool + '","tool_input":{"' + $k + '":' + ($v | ConvertTo-Json) + '},"cwd":"C:\\Users\\x"}' }
+  $newDoc = & $j 'Write' 'file_path' 'C:\Users\x\Documents\fiche.docx'
+  $c1 = GuardExit $newDoc $run                                                   # nouveau document : bloqué
+  $c2 = GuardExit (& $j 'Write' 'file_path' "$dd\existe.docx") $run              # fichier existant : libre
+  $c3 = GuardExit (& $j 'Write' 'file_path' 'C:\Users\x\OneDrive\ClaudeHub\projets\p\NOTES.md') $run
+  $c4 = GuardExit (& $j 'Bash' 'command' 'powershell -c "$w=New-Object -ComObject Word.Application; $d=$w.Documents.Add()"') $run
+  $c5 = GuardExit $newDoc ''                                                     # hors conversation de Bébène : libre
+  New-Item -ItemType Directory -Force (Split-Path $permit) | Out-Null; Set-Content $permit 'x'
+  $c6 = GuardExit $newDoc $run                                                   # tour autorisé : libre
+  Remove-Item $permit -ErrorAction SilentlyContinue
+  Result 'verrou de production : nouveau document bloqué sauf accord' ("$c1$c2$c3$c4$c5$c6" -eq '200200') "codes $c1$c2$c3$c4$c5$c6 (attendu 200200)"
+}
+# demande explicite d un fichier (débloque le tour) ou non
+$asks = @(
+  @('Fais-moi une fiche de révision sur les fractions', '0'), @('Résume ce PDF', '0'), @('Prépare mon rapport de labo', '0'),
+  @('Fais le fichier Word', '1'), @('Exporte ça en PDF', '1'), @('vas-y', '1'), @('Ok, fais-le', '1'),
+  @('Le plan est bon : produis le fichier maintenant.', '1'), @('Écris le résumé dans resume.md', '1'), @('Mets-le en Word', '1'))
+[IO.File]::WriteAllLines("$out\asks.txt", [string[]]($asks | ForEach-Object { $_[0] }), (New-Object Text.UTF8Encoding $false))
+RunApp @('--askfiletest', "$out\asks.txt", "$out\asks-res.txt") | Out-Null
+$want = ($asks | ForEach-Object { $_[1] }) -join ''; $got = if (Test-Path "$out\asks-res.txt") { (Get-Content "$out\asks-res.txt" -Raw).Trim() } else { '' }
+Result 'demande explicite de fichier reconnue' ($got -eq $want) "obtenu $got, attendu $want"
 # suppression d'un projet : dossier + ses conversations à la corbeille, les autres conversations gardées, jamais claude-companion
 $tp = Join-Path $env:USERPROFILE 'OneDrive\ClaudeHub\projets\zz-test-suppression'; New-Item -ItemType Directory -Force $tp | Out-Null
 Set-Content "$tp\NOTES.md" '# test' -Encoding UTF8
@@ -242,6 +271,10 @@ else {
         $script:pages = @()
     }
     PageTest 'discussion se charge' 'ui.html' 'document.title="R:"+JSON.stringify(__err)' 'R:[]'
+    # réponse organisée : encadrés (essentiel, quiz avec réponse cachée), formule KaTeX, pastille de style qui change au clic
+    PageTest 'encadrés, formules, style de réponse' 'ui.html' ('var d=document.createElement("div");d.innerHTML=md("> [!essentiel]\n> Court.\n\n> [!quiz]\n> Q ?\n>\n> **Réponse :** 4\n\nAire $A=\\pi r^2$ et 5$ ou 10$");' +
+        'var a=!!d.querySelector(".callout.c-essentiel"),b=!!d.querySelector(".c-quiz details"),c=d.querySelectorAll(".katex").length===1;' +
+        'var s1=$("#rstyle").textContent;$("#rstyle").click();var mb=$("#stymenu").querySelectorAll("button");mb[([...mb].findIndex(x=>x.classList.contains("on"))+1)%mb.length].click();var s2=$("#rstyle").textContent+($("#stymenu").hidden?"":"MENU-OUVERT");document.title="R:"+a+b+c+(s1!==s2)+JSON.stringify(__err)') 'R:truetruetruetrue[]'
     PageTest 'réglages se chargent' 'settings.html' 'document.title="R:"+JSON.stringify(__err)' 'R:[]'
     # volet d accompagnement : mots-clés vus en direct (nombres compris), aide progressive, brouillon gardé, Ctrl+Entrée insère, idée suivante
     PageTest 'accompagnement : rédiger et insérer' 'accomp.html' ('__h({data:"seance\n"+JSON.stringify({seance:{titre:"T",idees:[{id:"1.1",section:"S",idee:"I",motsCles:["100-300 kHz","cellules tumorales","mitose"],structure:"X",exemple:"E"},{id:"1.2",idee:"J",motsCles:[]}]},again:[]})});' +
@@ -386,6 +419,12 @@ else {
         '$("#ddProj").click();var s=$("#mSearch");s.value="ELECTRIQUE";s.dispatchEvent(new Event("input"));var r=document.querySelectorAll("#mConvs .mitem");' +
         'var a=r.length===1&&r[0].dataset.c==="c1"&&!!r[0].querySelector("mark");s.value="zzz";s.dispatchEvent(new Event("input"));var b=/Aucune/.test($("#mConvs").textContent);' +
         'document.title="R:"+a+b+JSON.stringify(__err)') 'R:truetrue[]'
+    PageTest 'palette : onglets, infos des projets, état en clair' 'ui.html' (
+        'projects=["alpha"];convs=[{id:"c1",title:"A1",updated:Date.now(),project:"alpha"},{id:"c2",title:"B",updated:Date.now(),project:"",attn:"ask"}];project="alpha";' +
+        '$("#ddProj").click();var b=$("#pal .pbody"),a=b.classList.contains("tab-c")&&$(".ptabs [data-tab=c]").classList.contains("on");' +
+        'kbSel($("#mProjects [data-p=alpha]"));var c=b.classList.contains("tab-p")&&/1 conversation/.test($("#mProjects [data-p=alpha] .pmeta").textContent);' +
+        '$("#mProjects [data-p=alpha]").click();var d=b.classList.contains("tab-c")&&/Question pour toi/.test($("#mConvs [data-c=c2] .cst").textContent)&&$("#tabCn").textContent==="2";' +
+        'document.title="R:"+a+c+d+JSON.stringify(__err)') 'R:truetruetrue[]'
     PageTest 'palette : projets archivés cachés, clavier' 'ui.html' (
         'projects=["alpha","beta","gamma"];ARCH=new Set(["beta"]);convs=[{id:"c1",title:"A1",updated:Date.now(),project:"alpha"}];project="";' +
         'document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true,bubbles:true}));var a=$("#ddP").classList.contains("open");' +
@@ -470,6 +509,14 @@ if ($Claude) {
     $pr = if (Test-Path "$out\perm.txt") { Get-Content "$out\perm.txt" -Encoding UTF8 } else { @() }
     $ppids = $pr | Where-Object { $_ -match '^rdone 0 · pid (\d+)' } | ForEach-Object { [regex]::Match($_, 'pid (\d+)').Groups[1].Value }
     Result 'Claude · accord en cours de tour, sans relance' (($pr -contains 'perms=1') -and $ppids.Count -eq 2 -and ($ppids | Select-Object -Unique).Count -eq 1) ($pr -join ' / ')
+    # préparer avant de produire : demande floue = réponse dans la discussion (aucun essai d écriture) ; écriture non demandée = bloquée par le gardien
+    $dt = Join-Path $env:USERPROFILE 'BebeneDocTest'                             # hors de %TEMP% (toujours libre pour le gardien)
+    Remove-Item $dt -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item "$out\doc.txt" -ErrorAction SilentlyContinue
+    RunApp @('--doctest', "$out\doc.txt", $dt) 220 | Out-Null
+    $dr = if (Test-Path "$out\doc.txt") { Get-Content "$out\doc.txt" -Encoding UTF8 } else { @() }
+    Result 'Claude · demande floue : pas de fichier' ($dr -contains 'writesD=0') ($dr -join ' / ')
+    Result 'Claude · fichier non demandé bloqué' ($dr -contains 'fichierE=False' -and ($dr | Where-Object { $_ -like 'rdone*' }).Count -eq 2) ($dr -join ' / ')
+    Remove-Item $dt -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host ""

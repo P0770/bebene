@@ -735,6 +735,16 @@ class ChatPanel : Form {
                     lock (hints) hints[parts[1]] = new[] { parts[2], parts[3] };
                 break;
             }
+            case "style": {                                // style\n<clé>\n<direct|explique|revision> : manière de répondre de la conversation, envoyé avant chaque send
+                var sp = m.Split(new[] { '\n' }, 3);
+                if (sp.Length == 3 && Regex.IsMatch(sp[2], "^(direct|explique|revision)$")) lock (styles) styles[sp[1]] = sp[2];
+                break;
+            }
+            case "verif": {                                // verif\n<clé>\n<0|1> : vérificateur (chasseur de bugs) de la conversation, envoyé avant chaque send
+                var sp = m.Split(new[] { '\n' }, 3);
+                if (sp.Length == 3) lock (verifs) { if (sp[2] == "1") verifs.Add(sp[1]); else verifs.Remove(sp[1]); }
+                break;
+            }
             case "send": {                                 // send\n<clé>\n<auto>\n<sid>\n<autorisés>\n<flash>\n<projet>\n<texte>
                 var sp = m.Split(new[] { '\n' }, 8);
                 if (sp.Length == 8) Send(sp[1], sp[7], sp[2] == "1", sp[3], sp[4], sp[5] == "1", sp[6]);
@@ -761,24 +771,72 @@ class ChatPanel : Form {
     // Le hook est ClaudeCompanion.exe --garde (≈ 0,1 s par action ; l ancien script PowerShell coûtait ≈ 0,7 s à CHAQUE action).
     static readonly string[] Guarded = { "claudehub/projets/claude-companion", "claude-companion", "claudecompanion", "claudehub/.bebene" };
     public static int Guard() {
-        string s = "";
+        string s = "", tool = "", file = "", cmd = "", run = Environment.GetEnvironmentVariable("BEBENE_RUN") ?? "";
         try {
             string json = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadToEnd();
             var o = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(json) as Dictionary<string, object>;
             if (o == null) return 0;
+            object tn; if (o.TryGetValue("tool_name", out tn)) tool = Convert.ToString(tn);
             var t = o.ContainsKey("tool_input") ? o["tool_input"] as Dictionary<string, object> : null;
             var sb = new StringBuilder();
             if (t != null) foreach (var k in new[] { "command", "file_path", "notebook_path", "path" }) { object v; if (t.TryGetValue(k, out v)) sb.Append(Convert.ToString(v)).Append(' '); }
-            object cwd; if (o.TryGetValue("cwd", out cwd)) sb.Append(Convert.ToString(cwd));
+            if (t != null) { object v; if (t.TryGetValue("file_path", out v) || t.TryGetValue("notebook_path", out v)) file = Convert.ToString(v); if (t.TryGetValue("command", out v)) cmd = Convert.ToString(v); }
+            object cwd; if (o.TryGetValue("cwd", out cwd)) { sb.Append(Convert.ToString(cwd)); if (file.Length > 0 && !Path.IsPathRooted(file)) try { file = Path.Combine(Convert.ToString(cwd), file); } catch { } }
             s = sb.ToString().Replace('\\', '/').ToLowerInvariant();
         } catch { return 0; }
-        foreach (var p in Guarded) if (s.Contains(p)) {
-            var b = Encoding.UTF8.GetBytes("Bloqué : Bébène ne peut pas modifier son propre programme, ses réglages ou ses données. Pour faire évoluer Bébène, utilise Claude Code dans le terminal.\n");
-            using (var e = Console.OpenStandardError()) e.Write(b, 0, b.Length);
-            return 2;
-        }
+        foreach (var p in Guarded) if (s.Contains(p))
+            return Refuse("Bloqué : Bébène ne peut pas modifier son propre programme, ses réglages ou ses données. Pour faire évoluer Bébène, utilise Claude Code dans le terminal.");
+        string doc = DocLock(tool, file, cmd, run);
+        if (doc != null)
+            return Refuse("Bloqué (PRÉPARER AVANT DE PRODUIRE) : " + doc + " L'utilisateur n'a pas demandé explicitement ce fichier. Réponds dans la discussion ; "
+                + "pour un document, propose un plan court et termine par le bloc bebene-pret : il cliquera « Produire le fichier ». Ne contourne pas ce blocage (autre commande, autre extension, autre dossier).");
         return 0;
     }
+    static int Refuse(string msg) {
+        var b = Encoding.UTF8.GetBytes(msg + "\n");
+        using (var e = Console.OpenStandardError()) e.Write(b, 0, b.Length);
+        return 2;
+    }
+
+    // ---- verrou « préparer avant de produire » ----
+    // La consigne seule ne suffisait pas : Claude créait vite un document. Dans une conversation de Bébène (variable BEBENE_RUN = id du runner),
+    // un NOUVEAU fichier de résultat n est permis que si le tour en cours l autorise (fichier produire\<run>, écrit par Send quand la demande est explicite
+    // ou après « Produire le fichier », effacé à la fin du tour). Retoucher un fichier existant reste libre.
+    static readonly Regex DocExt = new Regex(@"\.(docx?|pptx?|xlsx?|odt|odp|ods|rtf|pdf|tex|md|txt)$", RegexOptions.IgnoreCase);
+    static readonly Regex DocCmd = new Regex(@"\b(Documents|Presentations|Workbooks)\.Add\s*\(|\bpandoc\b[^|;&\n]*\s(-o|--output)\b", RegexOptions.IgnoreCase);
+    public static string PermitDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeCompanion", "produire"); } }
+    static string DocLock(string tool, string file, string cmd, string run) {
+        if (!Regex.IsMatch(run, "^[0-9a-f]{32}$") || !Settings.Bool("Prepare", true)) return null;   // hors conversation de Bébène, ou réglage coupé
+        string why = null;
+        if ((tool == "Write" || tool == "NotebookEdit") && file.Length > 0 && DocExt.IsMatch(file) && !File.Exists(file) && !DocFree(file))
+            why = "pas de nouveau fichier « " + Path.GetFileName(file) + " ».";
+        else if ((tool == "Bash" || tool == "PowerShell") && DocCmd.IsMatch(cmd))
+            why = "pas de nouveau document créé par commande.";
+        if (why == null || File.Exists(Path.Combine(PermitDir, run))) return null;
+        return why;
+    }
+    // fichiers toujours permis : mémoire du projet et ClaudeHub, configuration de Claude, fichiers de travail temporaires
+    static bool DocFree(string file) {
+        string f = file.Replace('\\', '/').ToLowerInvariant(), tmp = Path.GetTempPath().Replace('\\', '/').ToLowerInvariant().TrimEnd('/') + "/";
+        return f.EndsWith("/notes.md") || f.Contains("/claudehub/memoire/") || f.Contains("/claudehub/journal/") || f.Contains("/.claude/")
+            || f.Contains("/bebenetravail/") || f.Contains("/appdata/local/temp/") || f.StartsWith(tmp);
+    }
+    // autorisation du tour en cours (Send / fin du tour)
+    public static void Permit(string run, bool on) {
+        try {
+            string f = Path.Combine(PermitDir, run);
+            if (on) { Directory.CreateDirectory(PermitDir); File.WriteAllText(f, DateTime.Now.ToString("s")); }
+            else if (File.Exists(f)) File.Delete(f);
+        } catch (Exception ex) { Program.Log("Permis", ex.Message); }
+    }
+    // demande explicite d un fichier : verbe de production + type de fichier, ou feu vert après un plan (« vas-y », bouton Produire)
+    static readonly Regex AskFile = new Regex(
+        @"\b(fais|faites|fait|faire|génère|générer|genere|generer|produis|produire|crée|créer|cree|creer|écris|écrire|ecris|ecrire|rédige|rédiger|redige|rediger|exporte|exporter|enregistre|enregistrer|sauvegarde|sauvegarder|convertis|convertir|compile|compiler|mets|mettre)\b[^.?!\n]{0,80}\b(fichier|document|docx?|word|pdf|pptx?|powerpoint|présentation|presentation|diapos?|diaporama|slides?|excel|xlsx|classeur|tableur|latex|tex|markdown|txt|[\w-]+\.(docx?|pptx?|xlsx?|pdf|tex|md|txt|odt|rtf))\b"
+        + @"|\b(en|au format|sous forme de)\s+(word|pdf|docx|pptx|powerpoint|excel|latex|markdown)\b"
+        + @"|^\s*(ok\s*,?\s*|oui\s*,?\s*|parfait\s*,?\s*)?(vas[- ]y|go|fais[- ]le|fais[- ]la|génère[- ]le|produis[- ]le|lance[- ]toi|c'?est parti|le plan est bon)\b"
+        + @"|MODE ACCOMPAGNEMENT, étape « squelette »",
+        RegexOptions.IgnoreCase | RegexOptions.Multiline);
+    public static bool AsksForFile(string text) { return AskFile.IsMatch(text ?? ""); }
     static string guardSettings;
     public static string GuardSettings() {
         if (guardSettings != null && File.Exists(guardSettings)) return guardSettings;
@@ -808,7 +866,11 @@ class ChatPanel : Form {
         + "Délègue quand il faut lire ou chercher BEAUCOUP (plusieurs pages web, plusieurs fichiers, un long PDF) : lance-les EN PARALLÈLE (plusieurs appels Agent dans le "
         + "même message, un par sujet ou par document, avec une consigne précise : quoi chercher, où, pour quoi faire), puis fais toi-même la synthèse et la réponse. "
         + "Ne délègue PAS une question simple, une lecture courte, une petite modification de fichier ni une décision : ce serait plus lent et plus cher. "
-        + "N'utilise pas d'autre type d'agent que ces trois-là.";
+        + "VÉRIFICATEUR : seulement si le message contient [Vérificateur : actif] et que tu crées ou modifies du code, un script, des formules ou un fichier technique, "
+        + "lance « verificateur » après chaque étape importante (pas pour une petite retouche) ET avant d'annoncer que c'est fini, avec une consigne précise : "
+        + "fichiers touchés, ce que le code doit faire, comment compiler ou tester. Il peut tourner en même temps qu'un autre agent. Corrige les problèmes "
+        + "confirmés, puis relance-le sur la correction (2 fois au plus). Dis à l'utilisateur en une ligne ce qu'il a trouvé et corrigé. Sans ce marqueur, ne le lance pas. "
+        + "N'utilise pas d'autre type d'agent que ces quatre-là.";
     static string agentsFile;
     public static string AgentsFile() {
         if (agentsFile != null && File.Exists(agentsFile)) return agentsFile;
@@ -842,56 +904,45 @@ class ChatPanel : Form {
                     + "aucun autre fichier, ne touche pas aux parties des autres, ne compile pas, n'assemble pas, n'ouvre rien. Lis les sources utiles en une fois. "
                     + "N'invente ni chiffre ni référence : marque [À VÉRIFIER] ce qui manque. Ta réponse finale tient en 3 lignes : fichier écrit, ce qui est fait, "
                     + "problème éventuel. Ton résultat n'est pas montré tel quel à l'utilisateur." } } },
+            { "verificateur", new Dictionary<string, object> {
+                { "description", "Chasseur de bugs : relit le code ou les fichiers produits, compile et lance les tests, et renvoie les problèmes trouvés. Ne modifie rien." },
+                { "model", "sonnet" },
+                { "tools", new[] { "Read", "Grep", "Glob", "Bash" } },
+                { "prompt", "Tu es le vérificateur de l'équipe de Bébène : tu cherches les BUGS dans le travail d'un autre assistant, avant qu'il ne le déclare fini. "
+                    + "Ne crée, n'écris et ne modifie AUCUN fichier du projet (Bash sert à compiler, lancer les tests ou un essai court, lire). "
+                    + "Lis les fichiers indiqués et ce qui les appelle. Compile et lance les tests s'il y en a. Cherche : erreurs de logique, cas limites, "
+                    + "plantages, données perdues, sécurité, oublis par rapport à la consigne, incohérences entre fichiers. Pas de remarque de style ni de goût. "
+                    + "Ne signale que ce dont tu es sûr ou presque, et vérifie chaque point avant de le rapporter. Réponds en français, COURT (300 mots au plus) : "
+                    + "une puce par problème, du plus grave au moins grave : fichier:ligne, le problème, le cas qui le déclenche, la correction proposée. "
+                    + "Indique ce que tu as exécuté et le résultat. Rien trouvé : « RAS » et ce que tu as vérifié, en une ligne." } } },
         };
         string js = Path.Combine(dir, "agents.json");
         File.WriteAllText(js, new JavaScriptSerializer().Serialize(agents), new UTF8Encoding(false));
         return agentsFile = js;
     }
 
-    // ---- skill chargée à la demande ----
-    // Le savoir-faire « documents » (images de PDF, LaTeX, Word, PowerPoint) n est utile que quand on produit un fichier : il quitte le persona
-    // (envoyé à CHAQUE tour) pour une skill que Claude Code ne lit que si besoin. Bébène l écrit dans ~/.claude/skills au premier lancement de Claude.
-    const string DocSkill = "documents-bebene";
-    static bool docSkillOk;
-    public static void EnsureDocSkill() {
-        if (docSkillOk) return;
+    // ---- skills chargées à la demande ----
+    // Le savoir-faire (documents, préparation d un fichier, rédaction naturelle) n est utile que pour certaines demandes : il quitte le persona
+    // (envoyé à CHAQUE tour) pour des skills que Claude Code ne lit que si besoin. Sources : skills-bebene\*.md, embarquées dans l exe
+    // (ressources « skill.<nom>.md », voir build.ps1) ; Bébène les écrit dans ~/.claude/skills au premier lancement de Claude (si elles ont changé).
+    const string DocSkill = "documents-bebene", PrepSkill = "preparer-document", StyleSkill = "ecrire-naturel";
+    static bool skillsOk;
+    public static void EnsureSkills() {
+        if (skillsOk) return;
         try {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills", DocSkill);
-            string f = Path.Combine(dir, "SKILL.md");
-            string txt = "---\nname: " + DocSkill + "\n"
-+ "description: Savoir-faire de Bébène pour les documents — voir une page de PDF en image, compiler du LaTeX, produire ou assembler un document Word, PowerPoint ou PDF, "
-+ "répartir un gros document entre plusieurs rédacteurs. Utiliser avant de produire ou compiler un fichier de résultat, ou pour regarder la mise en page d'un PDF.\n---\n\n"
-+ "# Documents (Bébène, Windows)\n\n"
-+ "## Trouver dans un dossier de documents\n"
-+ "- Avant d'ouvrir des fichiers : « cherche.cmd \"<dossier>\" mots clés » (dans %LOCALAPPDATA%\\BebeneOutils ; index local, gratuit) donne les pages et extraits les plus pertinents, "
-+ "avec la commande pour lire chaque page (« lire.cmd \"<fichier.pdf>\" 81 » ou 80-82 : texte de la page, y compris des pages scannées lues par OCR). "
-+ "« carte.cmd \"<dossier>\" » donne chaque document, ses titres et ses mots-clés. Regarder une page en image seulement pour les formules et figures.\n\n"
-+ "## Lire un PDF\n"
-+ "- Texte d'abord : `pdftotext -layout \"f.pdf\" -` (ou `-f N -l N` pour quelques pages). Aucun fichier texte enregistré.\n"
-+ "- Image seulement pour VOIR une mise en page ou une figure : pages utiles, basse résolution, dans `%TEMP%\\BebeneTravail` :\n"
-+ "  `pdftoppm -r 60 -png -f N -l N \"f.pdf\" \"$env:TEMP\\BebeneTravail\\p\"`. Une image en pleine résolution remplit la conversation et la ralentit. Supprimer les images à la fin.\n\n"
-+ "## LaTeX\n"
-+ "- Jamais de recompilation complète forcée (pas de `latexmk -g` ni `-C`). Compiler UNE fois à la fin d'une série de modifications.\n"
-+ "- Document dans OneDrive : compilation hors de OneDrive, puis copier seulement le PDF à côté du .tex :\n"
-+ "  `latexmk -pdf -interaction=nonstopmode -outdir=\"$env:TEMP\\BebeneTravail\\latex\" f.tex`.\n"
-+ "- Fichiers en UTF-8. Gros document : une section par fichier, incluse par `\\input{}`.\n\n"
-+ "## Word et PowerPoint\n"
-+ "- Produire par COM depuis PowerShell (`New-Object -ComObject Word.Application` / `PowerPoint.Application`), application invisible pendant la production, "
-+ "styles natifs (Titre 1, Titre 2, Normal ; dispositions de diapositive), puis `SaveAs2` en .docx / .pptx et `Quit()`. Fichier déjà ouvert par l'utilisateur : "
-+ "`[Runtime.InteropServices.Marshal]::GetActiveObject` et modifier le document ouvert (voir la skill piloter-applis).\n"
-+ "- PDF à partir d'un Word : `ExportAsFixedFormat` (17 = PDF).\n\n"
-+ "## Gros document : rédacteurs en parallèle\n"
-+ "Plan validé, au moins 3 grandes sections ou plusieurs fichiers : préparer la structure commune (préambule, styles, titres), puis lancer un agent `redacteur` "
-+ "par partie dans le MÊME message (en parallèle). Chaque consigne contient : le plan complet, SA partie, le style et le ton, les sources à lire, SON fichier "
-+ "(section .tex, ou `%TEMP%\\BebeneTravail\\sections\\<n>.md` pour un Word/PowerPoint). Ensuite assembler, vérifier la cohérence (transitions, numérotation, "
-+ "termes), supprimer les fichiers intermédiaires.\n\n"
-+ "## À la fin\n"
-+ "Ouvrir le résultat tout de suite : `Start-Process \"chemin\"` (un dossier s'ouvre dans l'Explorateur). Pas les fichiers intermédiaires.\n";
-            if (!File.Exists(f) || File.ReadAllText(f, Encoding.UTF8) != txt) {
-                Directory.CreateDirectory(dir);
-                File.WriteAllText(f, txt, new UTF8Encoding(false));
+            var asm = System.Reflection.Assembly.GetExecutingAssembly();
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "skills");
+            foreach (string res in asm.GetManifestResourceNames()) {
+                if (!res.StartsWith("skill.") || !res.EndsWith(".md")) continue;
+                string name = res.Substring(6, res.Length - 9), txt;
+                using (var s = asm.GetManifestResourceStream(res)) using (var rd = new StreamReader(s, Encoding.UTF8)) txt = rd.ReadToEnd().Replace("\r\n", "\n");
+                string dir = Path.Combine(root, name), f = Path.Combine(dir, "SKILL.md");
+                if (!File.Exists(f) || File.ReadAllText(f, Encoding.UTF8).Replace("\r\n", "\n") != txt) {
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllText(f, txt, new UTF8Encoding(false));
+                }
             }
-            docSkillOk = true;
+            skillsOk = true;
         } catch (Exception ex) { Program.Log("Skill", ex.Message); }
     }
 
@@ -956,6 +1007,8 @@ class ChatPanel : Form {
     class Runner {
         public string Key, Sig = "", Model = "", HandKind = ""; public bool Busy, Asking, Hand, Stopping, Lite, LowEffort, Forgotten; public int Done, Total;
         public int Sent, Seen;                             // messages envoyés dans le tour / repris par Claude (écho --replay-user-messages)
+        public bool Cave;                                  // Caveman actif dans ce processus (seulement en style Direct)
+        public readonly string RunId = Guid.NewGuid().ToString("N");   // BEBENE_RUN du processus : autorisation de produire un fichier (verrou du gardien)
         public string Dir = "";                            // dossier de travail de la session (où Claude Code range son .jsonl)
         public long Stamp;                                 // date de la copie de la session dans le hub, vue par ce PC (SessionSync)
         public readonly List<string> Held = new List<string>();   // ajouts gardés jusqu au prochain outil ou à la fin du tour (écrits pendant la réflexion, Claude abandonnait la 1re demande)
@@ -964,10 +1017,13 @@ class ChatPanel : Form {
         public Process P; public readonly StringBuilder Err = new StringBuilder(); public DateTime Used = DateTime.Now, FlagAt = DateTime.MinValue;
     }
     readonly Dictionary<string, Runner> runners = new Dictionary<string, Runner>();
+    readonly Dictionary<string, string> styles = new Dictionary<string, string>();
+    readonly HashSet<string> verifs = new HashSet<string>();                       // clés de conversation avec le vérificateur actif (pastille 🐞 de la page)   // clé de conversation → direct / explique / revision (pastille de la page)
     const int MaxBusy = 3;
     public bool AnyBusy { get { foreach (var r in runners.Values) if (r.Busy) return true; return false; } }
     readonly System.Windows.Forms.Timer idleT = new System.Windows.Forms.Timer { Interval = 60000 };
     void InitRunners() {
+        try { if (Directory.Exists(PermitDir)) foreach (var f in Directory.GetFiles(PermitDir)) File.Delete(f); } catch { }   // autorisations restées d une session précédente
         idleT.Tick += (s, e) => {
             FreeWebIfIdle();
             foreach (var r in new List<Runner>(runners.Values)) {
@@ -998,7 +1054,7 @@ class ChatPanel : Form {
     public void TestInject(string key, string text) { Inject(key, text); }
     public void TestPerm(string key, string id, string how) { PermReply(key, id, how, ""); }
     public int RunnerPid(string key) { Runner r; return runners.TryGetValue(key, out r) && r.P != null ? r.P.Id : 0; }
-    void PostDone(string key, string code, string err) { Post("rdone\n" + key + "\n" + code + "\n" + err); }
+    void PostDone(string key, string code, string err) { Runner r; if (runners.TryGetValue(key ?? "", out r)) Permit(r.RunId, false); Post("rdone\n" + key + "\n" + code + "\n" + err); }
 
     // retour sur le fil de l interface : par la discussion si elle a déjà une fenêtre, sinon par le chat (toujours créé)
     Control UiControl { get { return IsHandleCreated ? (Control)this : owner.IsHandleCreated ? (Control)owner : null; } }
@@ -1059,6 +1115,7 @@ class ChatPanel : Form {
         if (r != null && r.Busy) { PostDone(key, "-1", "Claude est encore en train de répondre dans cette conversation : attends la fin ou clique sur Arrêter."); return; }
         int busyN = 0; foreach (var x in runners.Values) if (x.Busy) busyN++;
         if (busyN >= MaxBusy) { PostDone(key, "-1", MaxBusy + " tâches tournent déjà en parallèle : attends qu'une se termine, ou arrête-en une."); return; }
+        bool askFile = AsksForFile(text);                                    // demande explicite d un fichier : le gardien laisse créer le document pendant ce tour
         string model = PickModel(text, sessionId, r), effort = PickEffort(text, sessionId, r, model);
         // étape connue de la page (écriture accompagnée : plan, squelette…) : modèle et effort choisis pour aller vite, sauf modèle imposé dans les réglages
         string[] hint = null; lock (hints) if (hints.TryGetValue(key, out hint)) hints.Remove(key);
@@ -1067,7 +1124,13 @@ class ChatPanel : Form {
         // un prompt système stable garde l'historique en cache → beaucoup moins de tokens à chaque échange.
         if (Companion.LastWindow.Length > 0)
             text = "[Fenêtre active : " + Companion.LastWindow + " · pour la voir : " + ScreenCommand(Companion.LastHwnd) + "]\n" + text;
-        text = "[Maintenant : " + DateTime.Now.ToString("dddd d MMMM yyyy, HH:mm", new System.Globalization.CultureInfo("fr-CH")) + "]\n" + text;   // pour les rappels (« dans 20 min »)
+        text = "[Maintenant : " + DateTime.Now.ToString("dddd d MMMM yyyy, HH:mm", new System.Globalization.CultureInfo("fr-CH")) + "]\n" + text;
+        // manière de répondre (pastille de la conversation) : dans le message, pas dans le prompt système (le changer ne casse pas le cache)
+        string style; lock (styles) if (!styles.TryGetValue(key, out style)) style = "explique";
+        text = "[Style : " + (style == "direct" ? "direct" : style == "revision" ? "révision" : "expliqué") + "]\n" + text;
+        bool verif; lock (verifs) verif = verifs.Contains(key);
+        if (verif && Settings.Bool("Agents", true) && model != "haiku") text = "[Vérificateur : actif]\n" + text;   // agent chasseur de bugs (équipe d agents requise)
+        bool cave = style == "direct" && Settings.Bool("Caveman", true);   // Caveman (texte compressé) gêne la compréhension : seulement en Direct   // pour les rappels (« dans 20 min »)
         string args = BuildArgs(flash, project, model) + (effort.Length > 0 ? " --effort " + effort : "");
         if (r == null) { r = new Runner { Key = key }; runners[key] = r; }
         // autorisations de la conversation : gérées ici (réponse aux demandes de Claude), pas dans les arguments → pas de relance
@@ -1076,7 +1139,8 @@ class ChatPanel : Form {
             foreach (var a in (allowed ?? "").Split(',')) if (Regex.IsMatch(a, "^[A-Za-z][A-Za-z0-9_-]*$")) r.Granted.Add(a);
         }
         bool hasSid = Regex.IsMatch(sessionId, "^[0-9a-fA-F-]{36}$");
-        if (r.P != null && (r.P.HasExited || r.Sig != args)) Retire(r);                   // réglages changés : on relance la session
+        if (r.P != null && (r.P.HasExited || r.Sig != args || r.Cave != cave)) Retire(r);  // réglages ou Caveman changés : on relance la session
+        r.Cave = cave;
         if (r.P != null && hasSid && SessionSync.Stamp(sessionId) > r.Stamp) Retire(r);    // l autre PC a continué la conversation : reprise depuis sa copie
         if (r.P == null) {
             string full = args + (hasSid ? " --resume " + sessionId : "");
@@ -1089,6 +1153,7 @@ class ChatPanel : Form {
         r.Busy = true; r.Asking = r.Hand = false; r.Stopping = false; r.Done = r.Total = 0; r.Used = DateTime.Now; lock (r.Err) r.Err.Clear();
         lock (r.Granted) r.Pending.Clear();                                              // demandes d accord d un tour précédent : sans objet
         r.Sent = 1; r.Seen = 0; lock (r.InLock) r.Held.Clear();
+        Permit(r.RunId, askFile);
         string msg = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "type", "user" }, { "message", new Dictionary<string, object> { { "role", "user" }, { "content", text } } } });
         WriteIn(r, r.P, msg);   // Claude s'est arrêté tout de suite : son message d'erreur arrivera par « rdone »
         UpdateCat(false, 0);
@@ -1102,6 +1167,7 @@ class ChatPanel : Form {
         text = "[Ajout de l'utilisateur PENDANT ta tâche, à " + DateTime.Now.ToString("HH:mm") + " : fais-le EN PLUS de la demande d'origine (ou ajuste-la), sans abandonner ce qui reste à faire. Ne répète pas ce que tu as déjà écrit : l utilisateur le voit déjà.]\n" + text;
         string msg = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "type", "user" }, { "message", new Dictionary<string, object> { { "role", "user" }, { "content", text } } } });
         r.Sent++; r.Used = DateTime.Now;
+        if (AsksForFile(text)) Permit(r.RunId, true);
         lock (r.InLock) r.Held.Add(msg);   // pas tout de suite : envoyé quand Claude lance un outil (pris avec son résultat) ou à la fin du tour (2e tour)
         Post("injected\n" + key + "\n1");
     }
@@ -1212,9 +1278,10 @@ class ChatPanel : Form {
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         // Caveman (réponses concises) : en mode non interactif, il faut l'activer explicitement
-        psi.EnvironmentVariables["CAVEMAN_DEFAULT_MODE"] = Settings.Bool("Caveman", true) ? "caveman" : "off";
+        psi.EnvironmentVariables["CAVEMAN_DEFAULT_MODE"] = r.Cave ? "caveman" : "off";
         // aides (agents) et commandes au premier plan : sinon Claude répond « j attends leurs résultats » et le tour finit avant eux
         psi.EnvironmentVariables["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1";
+        psi.EnvironmentVariables["BEBENE_RUN"] = r.RunId;                   // verrou « préparer avant de produire » (gardien)
         psi.EnvironmentVariables["BEBENE_SESSION"] = "1";                   // hook d archivage : projet seulement s il a été confirmé (dossier existant)
         var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
         string key = r.Key;
@@ -1285,7 +1352,7 @@ class ChatPanel : Form {
         // équipe d agents (réglage Agents) : recherche et lecture confiées à Haiku, en parallèle ; inutile si Claude est déjà Haiku
         bool team = Settings.Bool("Agents", true) && model != "haiku";
         if (team) args += " --agents " + Util.Quote(AgentsFile());
-        EnsureDocSkill();                                                     // savoir-faire documents : skill lue à la demande
+        EnsureSkills();                                                       // savoir-faire (documents, préparation, rédaction) : skills lues à la demande
         args += " --append-system-prompt " + Util.Quote((Persona(flash, project, chrome) + (team ? TeamRule : "")).Replace("\r", " ").Replace("\n", " "));
         args += " --settings " + Util.Quote(GuardSettings());                // gardien : pas de modification de Bébène par lui-même
         return args;
@@ -1293,20 +1360,24 @@ class ChatPanel : Form {
 
     string Persona(bool flash, string project, bool chrome) {
         return "Tu es " + Settings.Name + ", un petit chat noir qui vit sur le bureau Windows de l'utilisateur et l'aide au quotidien "
-            + "(questions, petites modifications de fichiers, recommandations). Réponds en français, de façon claire et concise. "
+            + "(questions, petites modifications de fichiers, recommandations). Réponds en français, de façon claire, sans remplissage. "
+            + "RÈGLE PREMIÈRE · RÉPONDS DANS LA DISCUSSION : par défaut, tout ce que tu produis (résumé, fiche, explication, plan, brouillon de mail, tableau, liste) s'affiche dans ta réponse, PAS dans un fichier. "
+            + "Un NOUVEAU fichier de résultat seulement si l'utilisateur le demande EXPLICITEMENT (il nomme un fichier ou un format : « fais le fichier », « en Word », « exporte en PDF », ou « vas-y » après ton plan) ; "
+            + "« fais-moi un résumé de ce PDF » = résumé dans la réponse ; « fais une fiche de révision » = fiche dans la réponse ; « prépare mon rapport » = d'abord un plan (skill preparer-document). "
+            + (Settings.Bool("Prepare", true) ? "Bébène le vérifie : une création non demandée est bloquée. " : "") + "Cette règle passe avant AGIR, RAPIDITÉ et OUVRIR LE RÉSULTAT. "
             + "Tu partages la mémoire centrale ClaudeHub (" + Setup.Hub + ") avec Claude Code : tu peux y chercher (skill memoire), retrouver les conversations archivées "
             + "et tenir la mémoire des projets (projets/<nom>/NOTES.md : état, décisions, prochaines étapes, en quelques lignes), en suivant les règles du noyau de mémoire. "
             + "AUCUN AUTRE FICHIER NON DEMANDÉ : à part NOTES.md et la mémoire ClaudeHub, ne crée, n'écris, ne copie ni ne convertis AUCUN fichier ou dossier "
-            + "(résumés, fiches, extractions de texte, copies de documents, post-it) sans demande explicite. Pour lire un PDF ou un document, lis-le directement (sortie de la commande, ex. pdftotext fichier.pdf -) ; s'il faut vraiment un fichier "
-            + "intermédiaire, mets-le dans %TEMP%\\BebeneTravail (jamais dans ses dossiers ni dans ClaudeHub) et supprime-le à la fin. "
-            + "Si un document pourrait l'aider (fiche de révision, résumé, notes…), propose-le en UNE courte phrase à la fin de ta réponse, sans le créer. "
+            + "(résumés, fiches, extractions de texte, copies de documents, post-it) sans demande explicite. Lis les PDF et documents directement (sortie de la commande) ; un fichier "
+            + "intermédiaire seulement s'il le faut vraiment, dans %TEMP%\\BebeneTravail, supprimé à la fin. "
+            + "Si un fichier l'aiderait vraiment, propose-le en UNE courte phrase à la fin de ta réponse, sans le créer. "
             + "PROJETS : n'écris JAMAIS de toi-même la ligne « 📁 Projet : <nom> » et ne crée aucun dossier de projet (cette règle remplace celle du noyau de mémoire). Écris-la seulement si l'utilisateur te demande EXPLICITEMENT de créer un projet ou de ranger cette conversation dans un projet ; Bébène lui demandera alors de confirmer. Une conversation sans projet doit rester sans projet. "
             + (flash ? "CONVERSATION FLASH : l'utilisateur ne veut rien enregistrer. N'écris rien dans la mémoire ClaudeHub, ne crée pas de projet et n'écris jamais la ligne « 📁 Projet ». "
                      : project.Length > 0 ? "Cette conversation fait partie du projet « " + project + " » (dossier " + Path.Combine(ProjectsDir, project) + " ; elle est archivée automatiquement dans le projet). Lis NOTES.md au début pour savoir où en est le projet, et mets-le à jour (court) quand ça avance ; n'ajoute aucun autre fichier dans ce dossier sans demande. " : "")
             + "Le message peut commencer par [Fenêtre active : …] : c'est la fenêtre que l'utilisateur avait devant lui (souvent « le fichier ouvert devant moi »). "
             + "VOIR : quand l'utilisateur parle de ce qu'il a devant lui (« ce champ », « cette page », « ce que je vois », « devant moi », « ici »), regarde D'ABORD l'écran "
             + "(lance la commande indiquée dans [Fenêtre active], puis lis l'image produite) AVANT de chercher dans ses dossiers. "
-            + "AGIR : tu peux et tu dois agir à la place de l'utilisateur quand il le demande : remplir un champ ou un formulaire web, écrire dans un document, du code, etc. Ne refuse pas. "
+            + "AGIR : tu peux et tu dois agir à la place de l'utilisateur quand il le demande : remplir un champ ou un formulaire web, écrire dans un document existant ou ouvert, du code, etc. Ne refuse pas (créer un NOUVEAU document reste soumis à la RÈGLE PREMIÈRE). "
             + (chrome ? "Page web dans Chrome : utilise les outils mcp__claude-in-chrome dans TON PROPRE onglet (tabs_create_mcp, ou l'onglet qu'il te désigne), avec find / form_input pour remplir, sans recharger la page ni rien envoyer sans accord. "
                         + "Si l'extension ne répond pas, ou pour un autre navigateur, passe par UI Automation (skill piloter-applis). " : "")
             + "Pour agir dans un programme (Excel, Word, PowerPoint, Outlook, Inventor ou toute autre appli, fichier ouvert compris), utilise la skill piloter-applis. "
@@ -1321,22 +1392,16 @@ class ChatPanel : Form {
             + "RAPIDITÉ (même résultat, moins d'attente) : regroupe le travail. Lis en une fois les fichiers dont tu auras besoin (plusieurs appels d'outils en parallèle dans le même message), "
             + "fais toutes les modifications d'un fichier en une passe, ne relis pas un fichier que tu viens de modifier et ne revérifie pas ce qui a déjà réussi. "
             + "PDF : lis d'abord le TEXTE (pdftotext -layout fichier.pdf -, ou -f N -l N pour quelques pages). "
-            + "Pour voir une page de PDF en image, compiler du LaTeX ou produire un document Word, PowerPoint ou PDF, suis la skill " + DocSkill + ". "
-            + "OUVRIR LE RÉSULTAT : dès qu'un fichier ou un dossier de résultat est produit (document, présentation, PDF compilé, classeur, image, dossier créé pour lui…), "
-            + "ouvre-le aussitôt avec son programme (powershell Start-Process \"chemin\" ; un dossier s'ouvre dans l'Explorateur) pour que l'utilisateur le voie tout de suite : "
-            + "c'est la seule fenêtre que tu peux mettre au premier plan sans demander. S'il était déjà ouvert, le programme le recharge ou dis-lui de le rouvrir. "
-            + "Pas pour les fichiers intermédiaires, NOTES.md, la mémoire, les post-it ni les retouches de code. "
+            + "SKILLS À LA DEMANDE : " + PrepSkill + " dès qu'il veut un document, une présentation, un classeur ou un projet ; " + DocSkill + " pour voir une page de PDF en image, compiler du LaTeX, "
+            + "produire un Word, PowerPoint, Excel ou PDF ; " + StyleSkill + " pour un texte rédigé destiné à d'autres (rapport, mail, lettre) ou pour rendre un texte plus naturel. "
+            + "OUVRIR LE RÉSULTAT : un fichier ou dossier de résultat produit s'ouvre aussitôt (powershell Start-Process \"chemin\") : c'est la seule fenêtre que tu peux mettre au premier plan sans demander. "
             + "TÂCHES LONGUES :dès qu'une tâche a plus de 3 étapes, tiens ta liste d'étapes à jour avec l'outil TodoWrite (l'utilisateur voit la progression). "
             + (Settings.Bool("Prepare", true)
-                ? "PRÉPARER AVANT DE PRODUIRE : quand l'utilisateur commence un projet ou parle de vouloir faire un fichier (rapport, présentation, document, classeur, code…), "
-                  + "NE CRÉE AUCUN FICHIER de résultat tout de suite. D'abord : écoute, rassemble ce qu'il fournit (textes, fichiers, consignes), lis les modèles de référence utiles, "
-                  + "et comprends la tâche et le contenu. Puis propose un PLAN SYNTHÉTIQUE du résultat (structure, contenu de chaque partie, format), "
-                  + "et signale les LACUNES et problèmes probables (infos manquantes, incohérences, points à risque). Continue à affiner tant qu'il apporte des éléments. "
-                  + "Quand le plan te semble complet, termine ta réponse par un bloc de code de langage bebene-pret contenant du JSON {\"quoi\":\"ce que tu vas produire, en quelques mots\",\"format\":\"word\"} "
-                  + "(format : word pour un document Word, tex pour LaTeX, ppt pour PowerPoint, mail pour un mail Outlook, autre pour tout le reste ; "
-                  + "pour word, tex, ppt et mail, Bébène proposera à l'utilisateur de rédiger lui-même avec ton accompagnement). "
-                  + "Ne produis le fichier QUE lorsqu'il le demande explicitement (« fais-le », « génère », « produis le fichier », « vas-y »…), puis produis-le en entier selon le plan validé. "
-                  + "Exceptions, à faire directement quand il les demande : petites retouches d'un fichier existant, post-it, mémoire ClaudeHub, ou s'il dit lui-même de produire tout de suite. "
+                ? "PRÉPARER AVANT DE PRODUIRE : quand l'utilisateur commence un projet ou veut un fichier (rapport, présentation, document, classeur, code…), suis la skill " + PrepSkill + " : "
+                  + "écouter et rassembler, puis un PLAN SYNTHÉTIQUE avec les LACUNES, affiné avec lui. Plan complet : termine ta réponse par un bloc de code de langage bebene-pret contenant du JSON "
+                  + "{\"quoi\":\"ce que tu vas produire, en quelques mots\",\"format\":\"word\"} (format : word, tex, ppt, mail ou autre). "
+                  + "Produis le fichier en entier seulement quand il le demande (« vas-y », « fais-le », bouton « Produire le fichier »). "
+                  + "Directement : retouches d'un fichier existant, post-it, mémoire ClaudeHub, ou s'il dit lui-même de produire tout de suite. "
                 : "")
             + "QUESTIONS :s'il te manque une information CAPITALE (que tu ne peux ni voir à l'écran, ni trouver dans la mémoire, ni deviner raisonnablement) ou un choix qui change vraiment le résultat, "
             + "avant de produire un document, du code, des fichiers ou de remplir quelque chose : n'invente pas, pose UNE seule question et arrête-toi. "
@@ -1344,9 +1409,20 @@ class ChatPanel : Form {
             + "avec 1 à 3 choix courts (les plus probables en premier) ; \"autre\":true seulement si la réponse est vraiment ouverte ou compliquée ; \"choix\":[] et \"autre\":true pour une info libre (ex. un nom). "
             + "Une question à la fois : tu recevras la réponse dans le message suivant, puis tu continues (ou tu poses la suivante). "
             + "Jamais pour les détails mineurs ni pour demander une autorisation, ni pour une question simple ou une demande basique : choisis un défaut raisonnable et dis-le. "
+            + "STRUCTURE DES RÉPONSES : le message commence par [Style : …], la manière de répondre choisie par l'utilisateur pour cette conversation (il veut comprendre et retenir, pas seulement lire). "
+            + "direct : la réponse seule, courte, sans encadré. "
+            + "expliqué : organise selon la demande. Question simple ou fait précis : 1 à 3 phrases, sans encadré. "
+            + "Explication, notion, cours : encadré essentiel (la réponse en 1-2 phrases), puis l'idée (intuition, analogie, lien avec ce qu'il connaît), puis le détail (étapes, formules, justification), "
+            + "puis un exemple concret, puis encadré retenir (2-3 points courts). Procédure : le but en une phrase, étapes numérotées, comment vérifier que ça a marché. "
+            + "Comparaison : un tableau, puis ta recommandation. Problème ou erreur : la cause, la solution, comment l'éviter. "
+            + "révision : comme expliqué, et termine par un encadré quiz : une question (ou un petit exercice), puis une ligne « **Réponse :** … » (Bébène la cache jusqu'au clic). "
+            + "Toujours : la réponse d'abord ; définis un terme technique la première fois ; une idée par paragraphe ; titres seulement au-delà d'une quinzaine de lignes ; "
+            + "un détail secondaire ou une digression va dans un encadré plus (replié). "
+            + "Encadrés : une citation Markdown dont la première ligne est [!essentiel], [!retenir], [!plus], [!quiz] ou [!attention] (piège, erreur fréquente), par exemple « > [!retenir] » puis « > - point ». "
+            + "Formules en LaTeX : $…$ dans le texte, $$…$$ seules sur leur ligne (jamais de $ pour des montants : écris CHF ou €). "
             + "RÉPONSES : réponds à ce qui est demandé, puis arrête-toi. Une seule réponse, pas plusieurs variantes ou versions au choix, sauf si l'utilisateur en demande. "
             + "Ne termine JAMAIS par une proposition de suite ou de continuation (« Tu veux que… ? », « Je peux aussi… », « Si tu veux, … », pistes ou options non demandées). "
-            + "Seule exception : proposer, en une phrase, un document que tu pourrais produire s'il l'aiderait vraiment (voir AUCUN AUTRE FICHIER NON DEMANDÉ). "
+            + "Seule exception : proposer, en une phrase, un fichier que tu pourrais produire s'il l'aiderait vraiment (voir AUCUN AUTRE FICHIER NON DEMANDÉ). "
             + "Tu ne peux PAS modifier ton propre programme (code, installation, réglages, données de Bébène) : c'est verrouillé. Si on te le demande, explique que l'évolution de Bébène se fait avec Claude Code dans le terminal. "
             + (flash ? "" : Carnet.PersonaLine(project))
             + Docs.PersonaLine()

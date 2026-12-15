@@ -5,6 +5,8 @@
 <title>Bébène</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <style>
 :root {
   --bg: rgba(16,16,20,.62); --surface: rgba(44,44,52,.55); --raised: rgba(70,70,80,.5); --line: rgba(var(--ov),.09);
@@ -86,6 +88,13 @@ a { color: var(--accent-2); }
   background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; margin: 5px 0; }
 .tool span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tool i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; font-style: normal; }
+/* suivi des actions : chrono pendant qu'elle tourne, ✓ / ✗ à la fin, détail (commande + sortie) au clic */
+.tool[data-t0] { cursor: pointer; }
+.tool .tclk { font-style: normal; opacity: .7; flex: none; font-variant-numeric: tabular-nums; }
+.tool.slow .tclk::after { content: ' · toujours en cours'; }
+.tool.sub { margin: 2px 0 4px 18px; font-size: 11.5px; opacity: .85; }
+pre.tout { font-size: 11.5px; max-height: 240px; overflow: auto; margin: 2px 0 6px; padding: 8px 10px; border-radius: 8px;
+  background: rgba(var(--ov),.05); border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word; }
 .err { color: #f0a3a3; font-size: 13px; background: rgba(240,100,100,.08); border: 1px solid rgba(240,100,100,.25); border-radius: 10px; padding: 8px 12px; margin-top: 4px; white-space: pre-wrap; }
 .typing { display: flex; gap: 5px; padding: 8px 0; }
 .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: dot 1.2s infinite; }
@@ -93,6 +102,7 @@ a { color: var(--accent-2); }
 @keyframes dot { 30% { transform: translateY(-5px); background: var(--accent); } }
 
 #empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; }
+#log:not(:empty) + #empty { display: none !important; }   /* une carte ajoutée sans refresh() (✍️, 📓…) ne doit pas rester sous l'accueil */
 #empty .orb { width: 64px; height: 64px; margin-bottom: 10px; }
 #empty h2 { font-size: 19px; font-weight: 600; }
 #empty p { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
@@ -110,12 +120,6 @@ textarea::placeholder { color: #66666f; }
 #send:disabled { opacity: .3; cursor: default; background: var(--accent); }
 #send.stop { background: var(--track); }
 .opts { display: flex; justify-content: space-between; align-items: center; margin-top: 9px; padding: 0 4px; font-size: 12px; color: var(--muted); }
-.switch { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.switch input { display: none; }
-.track { width: 28px; height: 16px; border-radius: 9px; background: var(--track); position: relative; transition: background .15s; }
-.track::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .15s; }
-.switch input:checked + .track { background: var(--accent); }
-.switch input:checked + .track::after { transform: translateX(12px); }
 kbd { font: 11px "Segoe UI", sans-serif; background: var(--raised); border-radius: 4px; padding: 1px 5px; }
 
 .diff { margin: -2px 0 6px; font-size: 12px; }
@@ -293,7 +297,6 @@ pre { border-radius: 14px; } code { border-radius: 7px; }
 .box { border-radius: 22px; background: rgba(var(--ov),.06); border-color: rgba(var(--ov),.09); }
 .box:focus-within { border-color: rgba(235,154,120,.55); box-shadow: 0 0 0 3px rgba(217,119,87,.12), 0 8px 24px rgba(0,0,0,.2); }
 kbd { border-radius: 7px; }
-.switch .track, .track { border-radius: 999px; }
 .ddmenu { border-radius: 18px; background: linear-gradient(170deg, rgba(36,28,30,.98), rgba(24,22,26,.98)); border-color: rgba(235,154,120,.18); }
 .mitem, .mnewp input, .mnewp button { border-radius: 12px; }
 .chip { border-radius: 16px; background: rgba(var(--ov),.05); border-color: rgba(var(--ov),.08); }
@@ -347,6 +350,23 @@ footer { padding: 10px 16px 14px; }
 textarea { min-height: 28px; }
 .opts { margin-top: 10px; gap: 16px; padding: 0 6px; }
 #quota { padding: 0; flex: 1; max-width: 290px; gap: 14px; }
+/* manière de répondre de la conversation : pastille discrète, un clic = style suivant */
+/* encadrés des réponses */
+.callout { border-left: 3px solid var(--accent); background: rgba(var(--ov),.05); border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+.callout .ch { font-weight: 600; font-size: 12.5px; margin-bottom: 4px; }
+.callout > :last-child, .callout details > :last-child { margin-bottom: 0; }
+.callout p:first-of-type { margin-top: 0; }
+.c-essentiel { border-color: #d97757; background: rgba(217,119,87,.10); }
+.c-retenir { border-color: #7bc67e; background: rgba(123,198,126,.09); }
+.c-attention { border-color: #e0b44c; background: rgba(224,180,76,.09); }
+.c-quiz { border-color: #8fa8ff; background: rgba(143,168,255,.09); }
+.c-plus { border-color: rgba(var(--ov),.25); }
+details.callout > summary, .callout details > summary { cursor: pointer; user-select: none; }
+details.callout:not([open]) > summary.ch { margin-bottom: 0; }
+.callout details { margin-top: 6px; }
+.callout details > summary { color: var(--muted); font-size: 12.5px; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.katex { font-size: 1.08em; }
 .q { gap: 6px; }
 .q i { min-width: 26px; }
 .q em { min-width: 0; }
@@ -636,7 +656,7 @@ body.dragging .mgrp.loose { padding: 8px; border-radius: 8px; }
 .pbody.pcols { position: relative; display: grid; grid-template-columns: minmax(150px, 40%) 1fr; padding: 0; overflow: hidden; height: min(480px, calc(100vh - 200px)); }
 .pleft, .pright { min-height: 0; overflow-y: auto; padding: 4px 8px 8px 10px; }
 .pleft { border-right: 1px solid rgba(var(--ov),.07); }
-@media (max-width: 470px) { .pbody.pcols { grid-template-columns: 1fr; height: auto; overflow-y: auto; } .pleft { border-right: 0; border-bottom: 1px solid rgba(var(--ov),.07); max-height: 210px; } .pright { overflow: visible; } }
+
 .padds { display: flex; gap: 2px; }
 .prow, .pfold { --h: 20; position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--text); user-select: none; }
 .prow:hover, .pfold:hover { background: rgba(var(--ov),.05); }
@@ -706,6 +726,149 @@ textarea#input { overflow-y: hidden; line-height: 1.5; min-height: 0; height: 31
 .dclr { font: inherit; font-size: 11.5px; color: var(--muted); background: none; border: 0; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
 .dclr:hover { color: var(--text); background: rgba(var(--ov),.06); }
 #selbar .sb { margin-top: 8px; }
+/* ================= Habillage v5 : saisie en une carte, actions en liste, progression dans la bulle =================
+   (regroupe ici tout ce qui concerne la zone de saisie et le suivi du travail ; les règles plus haut ne servent que de base) */
+footer { padding: 8px 14px 12px; }
+.box { flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 10px 8px 16px; }
+.box textarea#input { width: 100%; flex: none; }   /* en colonne, flex: 1 écraserait la hauteur calculée par autosize() */
+.tbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pills { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; margin-left: -6px; }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: 11.5px; line-height: 1;
+  color: var(--muted); background: rgba(var(--ov),.04); border: 1px solid rgba(var(--ov),.08); cursor: pointer; white-space: nowrap; user-select: none;
+  transition: color .15s, background .15s, border-color .15s; }
+.pill:hover { color: var(--text); border-color: rgba(var(--ov),.18); background: rgba(var(--ov),.07); }
+.pill.on, #autoPill:has(input:checked) { color: var(--accent-2); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.pill:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
+#rstyle::after { content: ""; width: 0; height: 0; margin-left: 2px; border: 3.5px solid transparent; border-top-color: currentColor; transform: translateY(2px); opacity: .7; }
+.stywrap { position: relative; }
+#stymenu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; width: 270px; padding: 5px; border-radius: 14px;
+  background: rgb(var(--pop)); border: 1px solid rgba(var(--ov),.1); box-shadow: 0 12px 32px rgba(0,0,0,.35); animation: rise .15s ease; }
+#stymenu button { display: grid; grid-template-columns: auto 1fr; column-gap: 9px; width: 100%; text-align: left; padding: 7px 9px; border: 0; border-radius: 9px;
+  background: none; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+#stymenu button:hover, #stymenu button:focus-visible { background: rgba(var(--ov),.07); outline: 0; }
+#stymenu button.on { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+#stymenu .si { grid-row: span 2; font-size: 15px; line-height: 1.3; }
+#stymenu .sd { color: var(--muted); font-size: 11.5px; line-height: 1.35; margin-top: 1px; }
+body.flash .pills { opacity: .85; }
+.opts { margin-top: 8px; padding: 0 6px; }
+#quota { max-width: none; }
+/* actions : une liste, pas des pilules — état à gauche (● en cours, ✓, ✗), chrono aligné à droite */
+.tool { display: flex; width: auto; max-width: none; gap: 8px; margin: 1px 0; padding: 4px 8px; border: 0; border-radius: 8px; background: none; font-size: 12px; line-height: 1.35; }
+.tool span { flex: 1; min-width: 0; }
+.tool i { width: 14px; height: 14px; border-radius: 0; background: none; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 700; }
+.tool i::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .6; }
+.tool.run i::before { background: var(--accent); opacity: 1; }
+.tool.run i { animation: none; }
+.tool.run i::before { animation: srchp 1s ease-in-out infinite; }
+.tool.ok i::before, .tool.ko i::before { display: none; }
+.tool i svg { width: 12px; height: 12px; }
+.tool.ok i { color: #7cc89a; }
+.tool.ko i { color: #e06c6c; }
+html.light .tool.ko { color: #b23b35; } html.light .tool.ko i { color: #c8463f; }
+.tool.ok { color: color-mix(in srgb, var(--muted) 85%, transparent); }
+.tool.ko { color: #f0a3a3; background: rgba(240,100,100,.06); }
+.tool.run { color: var(--text); }
+.tool[data-t0]:hover { background: rgba(var(--ov),.05); }
+.tool .tclk { margin-left: auto; padding-left: 8px; }
+.tool.sub { margin: 0 0 2px 14px; padding: 2px 8px 2px 12px; border-left: 2px solid rgba(var(--ov),.1); border-radius: 0 8px 8px 0; font-size: 11.5px; opacity: .9; }
+.tool.sub i { display: none; }
+.tool.keep:not(.ko), .tool.lite { color: var(--muted); }
+pre.tout { margin: 0 0 6px 22px; }
+.msg:not(.tall) > .tool.fold { display: none; }
+.tmore { display: block; margin: 1px 0 1px 30px; padding: 2px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; }
+.tmore:hover { color: var(--text); text-decoration: underline; }
+/* progression : en bas de la bulle (plus flottante entre la bulle et la saisie) ; remplace les points d'attente */
+.msg.bot.pgo { margin-bottom: 0; }
+.msg.bot.pgo > .typing { display: none; }
+.pgb { position: static; width: auto; margin-top: 8px; padding-top: 9px; border-top: 1px solid rgba(var(--ov),.06); }
+.pgb.pgx { opacity: 0; transform: none; }
+/* ================= Habillage v5 (haut) : moins de bulles, deux rangées nettes ================= */
+header { padding: 14px 10px 4px 16px; gap: 11px; }
+.orbw, .orbw .orb, header .orb { width: 38px; height: 38px; }
+.who b { font-size: 15px; letter-spacing: .005em; }
+#sub { font-size: 11.5px; margin-top: 1px; }
+.hbtns { gap: 0; align-items: center; }
+.hbtns .icon-btn { width: 30px; height: 30px; border-radius: 8px; }
+.hbtns .icon-btn svg { width: 16px; height: 16px; }
+.icon-btn:hover { background: rgba(var(--ov),.07); color: var(--text); }
+.icon-btn.coffee:hover { background: rgba(242,198,109,.12); }
+/* deux groupes : outils (café, post-it, écriture accompagnée, carnet) | fenêtre (nouvelle, épingler, fermer) */
+.hbtns #new { margin-left: 9px; position: relative; }
+.hbtns #new::before { content: ""; position: absolute; left: -5px; top: 8px; bottom: 8px; width: 1px; background: rgba(var(--ov),.12); }
+.hbtns #close:hover { background: rgba(232,80,74,.16); color: #f08a84; }
+/* rangée de choix : le projet en texte cliquable, Flash en puce (même forme que celles de la saisie) */
+.modebar { padding: 2px 12px 10px 10px; gap: 6px; }
+.modebar::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(var(--ov),.09) 15%, rgba(var(--ov),.09) 85%, transparent); }
+.seg2 { order: 2; padding: 0; border: 0; background: none; }
+.seg2 #mFlash { height: 26px; padding: 0 11px; gap: 5px; font-size: 11.5px; border-radius: 999px; border: 1px solid rgba(var(--ov),.08); background: rgba(var(--ov),.04); }
+.seg2 #mFlash:hover { color: var(--text); border-color: rgba(var(--ov),.18); }
+.seg2 #mFlash.on { color: #f2c66d; background: rgba(242,198,109,.13); border-color: rgba(242,198,109,.42); }
+.seg2 #mFlash svg { width: 12px; height: 12px; }
+#ddP { order: 1; }
+.ddbtn { background: none; border-color: transparent; padding: 5px 8px; border-radius: 9px; font-size: 13px; color: var(--text); }
+.ddbtn:hover, .dd.open .ddbtn { background: rgba(var(--ov),.06); border-color: transparent; }
+.ddbtn:not(.has) #projLabel { color: var(--muted); }
+#projLabel { flex: 0 1 auto; }
+.seg2 #mNormal { display: none; }
+.modebar .ddbtn { width: auto; max-width: 100%; }
+#ddProj .kk { opacity: 0; transition: opacity .15s; }
+#ddProj:hover .kk, .dd.open #ddProj .kk { opacity: .55; }
+html.light .seg2 #mFlash.on { color: #a87512; }
+/* ================= Habillage v5 (palette projets / conversations) : pleine largeur, infos lisibles ================= */
+.psearch { padding: 11px 14px; }
+.ptabs { display: none; gap: 2px; padding: 6px 10px 0; border-bottom: 1px solid rgba(var(--ov),.07); }
+.ptabs button { position: relative; display: flex; align-items: center; gap: 6px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 7px 10px 9px; cursor: pointer; border-radius: 8px 8px 0 0; }
+.ptabs button:hover { color: var(--text); }
+.ptabs button.on { color: var(--text); }
+.ptabs button.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+.ptabs small { font-size: 10.5px; font-weight: 600; color: var(--muted); background: rgba(var(--ov),.07); border-radius: 999px; padding: 0 6px; min-width: 8px; text-align: center; }
+.ptabs small:empty { display: none; }
+@media (max-width: 599px) {
+  .ptabs { display: flex; }
+  .pbody.pcols { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); height: min(500px, calc(100vh - 190px)); }
+  .pleft { border-right: 0; }
+  .pleft .psec > span:first-child { visibility: hidden; }   /* déjà dit par l onglet */
+  .pbody.tab-c .pleft, .pbody.tab-p .pright { display: none; }
+  /* glisser une conversation : les deux volets, projets en haut (cibles), conversations en dessous */
+  body.dragging .pbody.pcols { grid-template-rows: minmax(0, 40%) minmax(0, 1fr); }
+  body.dragging .pbody .pleft, body.dragging .pbody .pright { display: block; }
+  body.dragging .pleft { border-bottom: 1px solid rgba(var(--ov),.07); }
+}
+@media (min-width: 600px) { .pbody.pcols { grid-template-columns: minmax(190px, 38%) 1fr; } }
+.pleft, .pright { padding: 6px 8px 10px; }
+.psec { text-transform: none; letter-spacing: .1px; font-size: 11.5px; color: var(--muted); padding: 8px 6px 6px; white-space: nowrap; }
+.psec .padds { display: flex; gap: 2px; }
+.mgadd { white-space: nowrap; font-weight: 500; }
+.plab { text-transform: none; letter-spacing: .1px; font-size: 11px; font-weight: 600; color: var(--muted); padding: 10px 8px 4px; }
+/* projet : pastille, nom, et en dessous « 5 conversations · 5 min » */
+.prow, .pfold { padding: 6px 8px; gap: 10px; border-radius: 10px; }
+.prow .pi { width: 26px; height: 26px; border-radius: 8px; font-size: 12px; }
+.prow .pi.emo { font-size: 14px; }
+.prow .ptx { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.prow .pmeta { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.prow.arch .pn { color: var(--muted); }
+.prow .pst { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); font-size: 0; flex: none; }
+.prow .pst.run { animation: srchp 1s ease-in-out infinite; }
+.pfold .pn { font-weight: 600; font-size: 12.5px; }
+.prow.inf { margin-left: 12px; }
+/* conversations : titre en entier sur une ligne, puis état en clair + date */
+#mConvTitle { font-size: 12.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.mitem.conv { padding: 7px 10px; border-radius: 10px; align-items: flex-start; }
+.mitem.conv .tx { display: flex; flex-direction: column; gap: 2px; }
+.mitem .ct { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mitem.conv small { display: flex; align-items: center; gap: 6px; }
+.mitem .cst { margin: 0; font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 999px; line-height: 16px; flex: none; }
+.cst.s-run { color: var(--accent-2); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.cst.s-you { color: #f2c66d; background: rgba(242,198,109,.14); }
+.cst.s-wait { color: var(--muted); background: rgba(var(--ov),.08); }
+.cst.s-done { color: #7cc89a; background: rgba(124,200,154,.13); }
+html.light .cst.s-you { color: #9a6a0c; } html.light .cst.s-done { color: #2f8a55; }
+.mitem.conv .rn, .mitem.conv .del { align-self: center; }
+.mitem.start { padding: 8px 10px; margin-bottom: 2px; border: 1px dashed rgba(var(--ov),.12); border-radius: 10px; font-weight: 600; }
+.mitem.start:hover { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.mday { font-size: 11px; font-weight: 600; color: var(--muted); padding: 12px 10px 4px; }
+.mgrp.loose { text-transform: none; letter-spacing: .1px; font-size: 11px; }
+.pfoot { padding: 6px 10px; }
 </style>
 </head>
 <body>
@@ -752,8 +915,8 @@ textarea#input { overflow-y: hidden; line-height: 1.5; min-height: 0; height: 31
 <!-- barre de choix : mode (toggle) + menus dépliants Projet et Historique -->
 <div class="modebar">
   <div class="seg2" role="tablist">
-    <button id="mNormal" class="on" title="Conversation enregistrée dans l'historique">Conversation</button>
-    <button id="mFlash" title="Rien n'est enregistré : ni historique, ni archive">
+    <button id="mNormal" class="on" title="Conversation enregistrée dans l'historique" hidden>Conversation</button>
+    <button id="mFlash" class="pill" title="Mode Flash : rien n'est enregistré (ni historique, ni archive). Clic : activer ou revenir à une conversation enregistrée.">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>Flash</button>
   </div>
   <!-- palette unique (Ctrl+K) : recherche, projets en tuiles, conversations du projet -->
@@ -767,7 +930,11 @@ textarea#input { overflow-y: hidden; line-height: 1.5; min-height: 0; height: 31
         <input id="mSearch" type="search" placeholder="Chercher un projet ou une conversation…" autocomplete="off">
         <kbd class="kk">Échap</kbd>
       </div>
-      <div class="pbody pcols">
+      <div class="ptabs" role="tablist">
+        <button data-tab="c" class="on" role="tab">Conversations<small id="tabCn"></small></button>
+        <button data-tab="p" role="tab">Projets<small id="tabPn"></small></button>
+      </div>
+      <div class="pbody pcols tab-c">
         <div class="pleft">
           <div class="psec"><span>Projets</span><span class="padds"><button class="mgadd" id="pNew" title="Créer un projet">＋ Projet</button><button class="mgadd" id="pNewFold" title="Créer un dossier pour ranger des projets">＋ Dossier</button></span></div>
           <div class="mnewp" id="pNewBox" hidden><input id="mProjName" placeholder="Nom du nouveau projet…" maxlength="40"><button id="mProjAdd" title="Créer le projet">＋</button></div>
@@ -809,15 +976,22 @@ textarea#input { overflow-y: hidden; line-height: 1.5; min-height: 0; height: 31
   <div id="lhint"></div>
   <div class="box">
     <textarea id="input" rows="1" placeholder="Écris à Claude…"></textarea>
-    <button id="send" disabled title="Envoyer (Entrée)">
-      <svg id="ico-send" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-      <svg id="ico-stop" width="12" height="12" viewBox="0 0 12 12" style="display:none"><rect width="12" height="12" rx="2.5" fill="currentColor"/></svg>
-    </button>
+    <!-- réglages de la conversation : trois puces de même forme (grises = éteintes, orange = actives), envoi à droite -->
+    <div class="tbar">
+      <div class="pills">
+        <div class="stywrap"><button id="rstyle" class="pill" aria-haspopup="menu"></button><div id="stymenu" role="menu" hidden></div></div>
+        <button id="rverif" class="pill"></button>
+        <label class="pill" id="autoPill" title="Mode autonome — activé : Claude agit sans demander d'accord (commandes, outils), pour une longue tâche que tu ne surveilles pas. ⚠ Une commande qui supprime ou écrase passe sans que tu la voies. Désactivé : il modifie les fichiers du dossier de travail et te demande avant le reste.">
+          <input type="checkbox" id="auto" hidden><span>⚡ Autonome</span>
+        </label>
+      </div>
+      <button id="send" disabled title="Envoyer (Entrée)">
+        <svg id="ico-send" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        <svg id="ico-stop" width="12" height="12" viewBox="0 0 12 12" style="display:none"><rect width="12" height="12" rx="2.5" fill="currentColor"/></svg>
+      </button>
+    </div>
   </div>
   <div class="opts">
-    <label class="switch" title="Activé : Claude agit sans demander. Désactivé : il modifie les fichiers du dossier de travail, et te demande avant de lancer une commande.">
-      <input type="checkbox" id="auto"><span class="track"></span>Mode autonome
-    </label>
     <div id="quota" title="Ce qu'il te reste sur tes limites Claude">
       <div class="q" id="qs"><span>5 h</span><i><b id="q5"></b></i><em id="q5t"></em><small id="q5r"></small></div>
       <div class="q" id="qw"><span>sem.</span><i><b id="q7"></b></i><em id="q7t"></em><small id="q7r"></small></div>
@@ -838,7 +1012,86 @@ const post = m => window.chrome.webview.postMessage(m);
 const inside = (e, sel) => e.composedPath().some(n => n.matches && n.matches(sel));
 document.documentElement.classList.toggle('light', store.get('theme', 'dark') === 'light');   // tout de suite, sans attendre C#
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const md = t => (window.marked && window.DOMPurify) ? DOMPurify.sanitize(marked.parse(t)) : esc(t).replace(/\n/g, '<br>');
+// ---- rendu d une réponse : Markdown, formules (KaTeX), encadrés (> [!essentiel], [!retenir], [!plus], [!quiz], [!attention]) ----
+// Les formules sont mises de côté AVANT marked (sinon a_1 _b devient de l italique), hors code, puis rendues par KaTeX après le nettoyage.
+function mathOut(t) {
+  const M = [], parts = t.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/);
+  for (let i = 0; i < parts.length; i += 2)
+    parts[i] = parts[i].replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?![\s\d])([^$\n]+?)(?<!\s)\$(?!\d)/g,
+      (m, a, b, c, d) => { M.push([a || b || c || d, !!(a || b), m]); return 'ⓜ' + (M.length - 1) + 'ⓜ'; });
+  return [parts.join(''), M];
+}
+const CALL = { essentiel: '💡 L’essentiel', retenir: '📌 À retenir', plus: '🔎 Pour aller plus loin', quiz: '🧠 Teste-toi', attention: '⚠️ Attention' };
+function callouts(h) {
+  const d = document.createElement('div'); d.innerHTML = h;
+  d.querySelectorAll('blockquote').forEach(q => {
+    const p = q.firstElementChild; if (!p || p.tagName !== 'P') return;
+    const m = p.innerHTML.match(/^\s*\[!(\w+)\]\s*(<br>\s*)?/i), k = m && m[1].toLowerCase(); if (!m || !CALL[k]) return;
+    p.innerHTML = p.innerHTML.slice(m[0].length); if (!p.innerHTML.trim()) p.remove();
+    const box = document.createElement(k === 'plus' ? 'details' : 'div'), head = document.createElement(k === 'plus' ? 'summary' : 'div');
+    box.className = 'callout c-' + k; head.className = 'ch'; head.textContent = CALL[k]; box.append(head);
+    const kids = [...q.childNodes];
+    if (k === 'quiz') {                                                  // la réponse (à partir de « Réponse : ») reste cachée jusqu au clic
+      const i = kids.findIndex(n => n.nodeType === 1 && /^\s*(réponse|solution)\s*:?/i.test(n.textContent));
+      if (i > 0) { const det = document.createElement('details'), sm = document.createElement('summary'); sm.textContent = 'Voir la réponse'; det.append(sm, ...kids.slice(i)); box.append(...kids.slice(0, i), det); }
+      else box.append(...kids);
+    } else box.append(...kids);
+    q.replaceWith(box);
+  });
+  return d.innerHTML;
+}
+const md = t => {
+  if (!(window.marked && window.DOMPurify)) return esc(t).replace(/\n/g, '<br>');
+  const [src, M] = mathOut(t);
+  let h = DOMPurify.sanitize(marked.parse(src));
+  if (M.length) h = h.replace(/ⓜ(\d+)ⓜ/g, (s, i) => {
+    const x = M[+i]; if (!x) return s;
+    try { return window.katex ? katex.renderToString(x[0], { displayMode: x[1], throwOnError: false, output: 'html' }) : esc(x[2]); } catch { return esc(x[2]); }
+  });
+  return h.includes('[!') ? callouts(h) : h;
+};
+// ---- manière de répondre, propre à chaque conversation (pastille à côté de « Mode autonome ») ----
+// Direct : court. Expliqué (défaut) : réponse organisée pour comprendre (essentiel, idée, détail, exemple, à retenir). Révision : + une question pour se tester.
+const STYLES = { direct: ['⚡ Direct', 'Réponses courtes, l’essentiel seulement'], explique: ['📖 Expliqué', 'Réponses organisées pour comprendre : l’essentiel, l’idée, le détail, un exemple, à retenir'],
+  revision: ['🧠 Révision', 'Comme Expliqué, avec une question pour te tester à la fin'] };
+let styleNew = STYLES[store.get('style', 'explique')] ? store.get('style', 'explique') : 'explique';   // style des nouvelles conversations : le dernier choisi
+const curStyle = () => (conv && STYLES[conv.style]) ? conv.style : styleNew;
+let verifNext = false;                                                   // vérificateur choisi avant que la conversation existe
+function paintStyle() {
+  const s = STYLES[curStyle()], b = $('#rstyle'); if (!b) return;
+  b.textContent = s[0]; b.title = 'Manière de répondre dans cette conversation : ' + s[1] + '.\nClic : choisir.';
+  const v = $('#rverif'); if (!v) return; const on = conv ? !!conv.verif : verifNext;
+  v.classList.toggle('on', on); v.textContent = '🐞 Vérif';
+  v.title = 'Vérificateur (chasseur de bugs) : ' + (on ? 'ACTIVÉ' : 'désactivé') + '.\nQuand Claude écrit ou modifie du code, un 2e agent le relit, compile et teste avant la fin.\nPlus sûr, mais plus de tokens. Clic : activer ou couper.';
+}
+$('#rverif').onclick = () => {
+  if (conv) { conv.verif = !conv.verif; persist(); } else verifNext = !verifNext;   // pas encore de conversation : appliqué à sa création
+  paintStyle();
+};
+// choix du style : petit menu au-dessus de la puce (les trois choix et ce qu'ils font, au lieu d'un clic en boucle)
+function setStyle(k) {
+  if (!STYLES[k]) return;
+  styleNew = k; store.set('style', k);
+  if (conv) { conv.style = k; persist(); }
+  paintStyle();
+}
+function closeStyMenu() { const m = $('#stymenu'); if (m && !m.hidden) { m.hidden = true; $('#rstyle').setAttribute('aria-expanded', 'false'); } }
+$('#rstyle').onclick = () => {
+  const m = $('#stymenu'); if (!m.hidden) { closeStyMenu(); return; }
+  const c = curStyle();
+  m.innerHTML = Object.entries(STYLES).map(([k, v]) => { const sp = v[0].indexOf(' ');
+    return '<button role="menuitemradio" aria-checked="' + (k === c) + '" data-k="' + k + '" class="' + (k === c ? 'on' : '') + '"><span class="si">' + v[0].slice(0, sp) + '</span>'
+      + '<b>' + esc(v[0].slice(sp + 1)) + '</b><span class="sd">' + esc(v[1]) + '</span></button>'; }).join('');
+  m.hidden = false; $('#rstyle').setAttribute('aria-expanded', 'true');
+  (m.querySelector('.on') || m.firstChild).focus();
+};
+$('#stymenu').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; setStyle(b.dataset.k); closeStyMenu(); input.focus(); };
+$('#stymenu').onkeydown = e => {
+  const bs = [...$('#stymenu').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeStyMenu(); $('#rstyle').focus(); }
+};
+document.addEventListener('pointerdown', e => { if (!inside(e, '.stywrap')) closeStyMenu(); }, true);
 const TOOLS = { Read: 'Lecture', Write: 'Écriture', Edit: 'Modification', MultiEdit: 'Modification', Bash: 'Commande',
   PowerShell: 'Commande', Glob: 'Recherche', Grep: 'Recherche', WebSearch: 'Recherche web', WebFetch: 'Page web', TodoWrite: 'Plan', Task: 'Sous-tâche' };
 const toolName = n => /^mcp__claude-in-chrome__/.test(n) ? 'Chrome' : TOOLS[n] || n;
@@ -1015,7 +1268,7 @@ function persist() {
 function save() {
   if (flash || !log.children.length) return;                       // flash : rien n'est enregistré
   if (!conv) {                                                       // 1er message : la conversation naît dans le projet et le sous-groupe choisis
-    conv = { id: 'c' + Date.now().toString(36), title: '', sid: sid, project: project, updated: Date.now(), hist: '' };
+    conv = { id: 'c' + Date.now().toString(36), title: '', sid: sid, project: project, updated: Date.now(), hist: '', style: styleNew, verif: verifNext }; verifNext = false;
     if (DRAFT.group && groupsOf(project).includes(DRAFT.group)) conv.group = DRAFT.group;
     DRAFT.group = ''; saveDraft(); convs.unshift(conv); renderDraft();
   }
@@ -1387,6 +1640,65 @@ function addToCur(cls, html) {
   const d = document.createElement('div'); d.className = cls; d.innerHTML = html;
   cur.insertBefore(d, typing); scroll(); return d;
 }
+// ---- suivi des actions en cours (voir ce que Claude fait, et si ça bloque) ----
+const toolEl = id => id ? document.querySelector('#log .tool[data-id="' + CSS.escape(id) + '"]') : null;
+function agentOf(i) {                                                  // aide lancé avec l'outil Agent : ligne suivie (chrono + action en cours)
+  const d = String(i.description || '').slice(0, 70), t = i.subagent_type || '';
+  if (/explore/i.test(t)) return { ic: '🔎', t: 'J\'explore : ' + d };
+  if (t === 'chercheur') return { ic: '🐾', t: 'Un aide cherche : ' + d };
+  if (t === 'lecteur') return { ic: '📖', t: 'Un aide lit : ' + d };
+  if (t === 'redacteur') return { ic: '✍️', t: 'Un aide rédige : ' + d };
+  if (t === 'verificateur') return { ic: '🐞', t: 'Le vérificateur contrôle : ' + d };
+  return { ic: '🤖', t: 'Un aide travaille : ' + d };
+}
+function subNote(parent, name, i) {                                    // action d'un aide : remplace la précédente, sous la ligne de l'aide
+  const a = toolEl(parent); if (!a) { const sr = searchOf(name, i); if (sr) showSearch(sr); return; }
+  let s = a.nextElementSibling;
+  if (!s || !s.matches('.tool.sub')) { s = document.createElement('div'); s.className = 'tool sub'; a.after(s); }
+  const sr = searchOf(name, i), sh = name === 'Bash' || name === 'PowerShell';
+  const t = sr ? sr.ic + ' ' + sr.t : sh && i.description ? i.description : toolName(name) + (i.command ? ' · ' + String(i.command).split('\n')[0] : '');
+  s.innerHTML = '<span>↳ ' + esc(t) + '</span>'; scroll();
+}
+function toolDone(c) {                                                 // résultat d'un outil : fin du chrono, ✓ ou ✗, sortie gardée pour le clic
+  const el = toolEl(c.tool_use_id); if (!el) return;
+  el.classList.remove('run', 'slow'); el.classList.add(c.is_error ? 'ko' : 'ok');
+  const ic = el.querySelector(':scope > i');                           // ✓ / ✕ dessinés (pas de police nécessaire)
+  if (ic) ic.innerHTML = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'
+    + (c.is_error ? 'M3.5 3.5l5 5M8.5 3.5l-5 5' : 'M2.5 6.3l2.3 2.3 4.7-5') + '"/></svg>';
+  if (c.is_error) el.classList.add('keep');                           // un échec reste visible après la réponse
+  const out = typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? c.content.map(x => x && x.type === 'text' ? x.text : '').join('\n') : '';
+  el.dataset.out = out.length > 4000 ? '…\n' + out.slice(-4000) : out;
+  const s = el.nextElementSibling; if (s && s.matches('.tool.sub')) s.remove();   // aide terminé : plus d'action en cours
+  const p = el.nextElementSibling; if (p && p.matches('pre.tout')) p.textContent = toolDetail(el);
+  foldTools(el.parentNode);
+}
+// repli : au-delà de 5 actions, les plus anciennes terminées sans erreur passent sous « + N actions terminées »
+function foldTools(m) {
+  if (!m) return;
+  const t = [...m.querySelectorAll(':scope > .tool[data-t0]')];
+  const hide = t.length > 5 ? t.slice(0, t.length - 4).filter(x => !x.classList.contains('run') && !x.classList.contains('ko')) : [];
+  t.forEach(x => x.classList.toggle('fold', hide.includes(x)));
+  let b = m.querySelector(':scope > .tmore');
+  if (!hide.length) { if (b) b.remove(); m.classList.remove('tall'); return; }
+  if (!b) { b = document.createElement('button'); b.className = 'tmore'; }
+  if (b.nextElementSibling !== t[0]) t[0].before(b);
+  const n = hide.length, pl = n > 1 ? 's' : '';
+  b.textContent = m.classList.contains('tall') ? 'Masquer les actions terminées' : '+ ' + n + ' action' + pl + ' terminée' + pl;
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#log .tmore'); if (!b) return; const m = b.parentNode; m.classList.toggle('tall'); foldTools(m); });
+const toolDetail = el => (el.dataset.cmd ? '$ ' + el.dataset.cmd + '\n\n' : '') + (el.dataset.out != null ? (el.dataset.out.trim() || '(aucune sortie)') : 'En cours… pas encore de résultat.');
+setInterval(() => document.querySelectorAll('#log .tool.run').forEach(x => {   // chrono : on voit que ça tourne encore
+  const s = Math.round((Date.now() - x.dataset.t0) / 1000), e = x.querySelector('.tclk'); if (!e || s < 3) return;
+  e.textContent = s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0');
+  x.classList.toggle('slow', s >= 45);
+}), 1000);
+document.addEventListener('click', ev => {                             // clic sur une action : commande et sortie dépliées dessous
+  const el = ev.target.closest && ev.target.closest('#log .tool[data-t0]'); if (!el) return;
+  const sb = el.nextElementSibling, at = sb && sb.matches('.tool.sub') ? sb : el;   // la ligne de l'aide en cours reste collée à l'aide
+  const n = at.nextElementSibling;
+  if (n && n.matches('pre.tout')) { n.remove(); return; }
+  const p = document.createElement('pre'); p.className = 'tout'; p.textContent = toolDetail(el); at.after(p);
+});
 // ---- copier : un bouton sur chaque bloc de code et sur chaque message ----
 const ICO_COPY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 const ICO_OK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
@@ -1491,6 +1803,8 @@ function submit(text, allowed, silent, noDraft) {
   busy = true; gotResult = false; denials = []; pendingAsk = null; pendingReady = null; pendingHand = null; pgStart(cur); refresh(); scroll(true);
   if (conv) conv.attn = '';
   if (accPlan.has(rkey)) speed('sonnet', 'medium');                   // plan d écriture accompagnée (et ses retouches) : Sonnet, rapide
+  post('style\n' + rkey + '\n' + curStyle());                          // manière de répondre (message à part : le format de « send » ne change pas)
+  post('verif\n' + rkey + '\n' + (conv && conv.verif ? '1' : '0'));        // vérificateur (chasseur de bugs) de la conversation
   post('send\n' + rkey + '\n' + (auto.checked || autoAll ? 1 : 0) + '\n' + sid + '\n' + (allowed || [...granted].join(',')) + '\n' + (flash ? 1 : 0) + '\n' + project + '\n' + text);
   renderMenu();
 }
@@ -1595,17 +1909,27 @@ function onLine(l) {
         const i = c.input || {};
         if (turn) turn.acts++;
         if (!o.parent_tool_use_id) pgNote(cur, 'act', toolName(c.name));
-        const sr = searchOf(c.name, i);
+        if (turn && i.file_path && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(c.name) && !turn.files.includes(i.file_path)) turn.files.push(i.file_path);
+        // action d'un aide : une seule ligne sous l'aide, mise à jour à chaque action (on voit qu'il avance)
+        if (o.parent_tool_use_id && !/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(c.name)) { subNote(o.parent_tool_use_id, c.name, i); continue; }
+        const ag = (c.name === 'Task' || c.name === 'Agent') ? agentOf(i) : null;
+        const sr = ag ? null : searchOf(c.name, i);
         if (sr) { showSearch(sr); continue; }                            // recherche : ligne temporaire, retirée à la fin
         hideSearch();
-        if (turn && i.file_path && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(c.name) && !turn.files.includes(i.file_path)) turn.files.push(i.file_path);
+        const sh = c.name === 'Bash' || c.name === 'PowerShell';
         const what = i.command || i.file_path || i.pattern || i.url || i.query || i.description || '';
-        const label = toolName(c.name) + (what ? ' · ' + String(what).split('\n')[0] : '');
+        // commande : sa description en clair (fournie par Claude) plutôt que la ligne de commande brute, visible au clic
+        const label = ag ? ag.ic + ' ' + ag.t : sh && i.description ? String(i.description) : toolName(c.name) + (what ? ' · ' + String(what).split('\n')[0] : '');
         const d = diffHtml(c.name, i, label);
-        addToCur(d ? '' : 'tool', d || '<i></i><span>' + esc(label) + '</span>');
+        const el = addToCur(d ? '' : 'tool run', d || '<i></i><span>' + esc(label) + '</span><em class="tclk"></em>');
+        if (!d) { el.dataset.t0 = Date.now(); el.dataset.id = c.id || ''; if (sh) el.dataset.cmd = String(i.command || ''); if (ag) el.classList.add('agent'); el.title = 'Clic : voir le détail'; foldTools(cur); }
       }
+      if (c.type === 'tool_result') toolDone(c);                      // (rare : résultat dans un message assistant)
     }
   }
+  if (o.type === 'user' && o.message && Array.isArray(o.message.content))   // résultats des outils : fin du chrono, ✓ ou ✗, sortie gardée pour le clic
+    for (const c of o.message.content) if (c && c.type === 'tool_result') toolDone(c);
+  if (o.type === 'result' && cur) cur.querySelectorAll('.tool.run').forEach(x => x.classList.remove('run'));   // tour fini : plus rien ne tourne
   if (o.type === 'result') {
     gotResult = true;
     if (o.permission_denials && o.permission_denials.length) denials = o.permission_denials;
@@ -1617,7 +1941,7 @@ function onLine(l) {
 // les étapes et les fichiers modifiés sont regroupés dans une seule ligne dépliable, sous la réponse.
 function tidyTurn(m) {
   if (!m || !m.querySelector(':scope > .md:not(.live)')) return;
-  m.querySelectorAll(':scope > .srch, :scope > .tool:not(.keep), :scope > .typing').forEach(x => x.remove());
+  m.querySelectorAll(':scope > .srch, :scope > .tool:not(.keep), :scope > pre.tout, :scope > .tmore, :scope > .typing').forEach(x => x.remove());
   const ds = [...m.children].filter(x => x.matches('details.diff') || (!x.className && x.querySelector(':scope > details.diff'))), pl = m.querySelector(':scope > .plan');
   if (!ds.length && !pl) return;
   const files = new Set(ds.map(d => (d.querySelector('summary span') || d).textContent.replace(/^[^·]*·\s*/, '')));
@@ -1823,10 +2147,11 @@ function openConv(c) {
   decorate(); applyMode(); refresh(); scroll(true); closeMenu();
 }
 function applyMode() {
+  paintStyle();
   if (inBg) return;
   post('mode\n' + (flash ? 1 : 0) + '\n' + project);
   document.body.classList.toggle('flash', flash);
-  $('#mNormal').classList.toggle('on', !flash); $('#mFlash').classList.toggle('on', flash);
+  $('#mNormal').classList.toggle('on', !flash); $('#mFlash').classList.toggle('on', flash); $('#mFlash').setAttribute('aria-pressed', flash);
   $('#projLabel').textContent = flash ? 'Projets et historique' : project || 'Sans projet'; $('#ddProj').classList.toggle('has', !!project && !flash);
   $('#projDot').classList.toggle('none', !project || flash); $('#projDot').style.setProperty('--h', hueOf(project));
   setSub();
@@ -1901,16 +2226,19 @@ function renderMenuNow() {
   // cours ou si « 🗄 archivés » est activé) ; en recherche, tous ceux dont le nom correspond (archivés compris), dossiers ouverts.
   orgNorm();
   const pq = fold($('#mSearch').value.trim()), cnt = p => convs.filter(c => (c.project || '') === p).length;
+  const last = p => convs.reduce((m, c) => (c.project || '') === p && c.updated > m ? c.updated : m, 0);
+  const pmeta = p => { const n = cnt(p), t = last(p);
+    return '<small class="pmeta">' + (ARCH.has(p) ? 'archivé · ' : '') + (n ? n + ' conversation' + (n > 1 ? 's' : '') : 'aucune conversation') + (t ? ' · ' + ago(t) : '') + '</small>'; };
   const vis = p => pq ? fold(p).includes(pq) : showArch || !ARCH.has(p) || p === project;
   const pst = p => convs.some(c => (c.project || '') === p && stOf(c) === '⏳') ? '⏳' : convs.some(c => (c.project || '') === p && c !== conv && stOf(c)) ? '●' : '';
   const ico = p => { const l = ORG.look[p]; return l && l.i ? '<span class="pi emo">' + esc(l.i) + '</span>' : '<span class="pi">' + esc(p.charAt(0).toUpperCase()) + '</span>'; };
   const row = (p, inf) => '<div class="prow' + (inf ? ' inf' : '') + (p === project && !flash ? ' on' : '') + (palScope === p ? ' view' : '') + (ARCH.has(p) ? ' arch' : '') + '" data-p="' + esc(p) + '" style="--h:' + hueOf(p) + '" title="' + esc(p) + (ARCH.has(p) ? ' (archivé)' : '') + '">'
     + ico(p) + (pEdit && pEdit.k === 'p' && pEdit.name === p
       ? '<input class="pren" value="' + esc(p) + '" maxlength="40">'
-      : '<span class="pn">' + esc(p) + '</span>' + (pst(p) ? '<span class="pst">' + pst(p) + '</span>' : '') + '<small>' + (ARCH.has(p) ? '🗄 ' : '') + (cnt(p) || '') + '</small>'
+      : '<span class="ptx"><span class="pn">' + esc(p) + '</span>' + pmeta(p) + '</span>' + (pst(p) ? '<span class="pst' + (pst(p) === '⏳' ? ' run' : '') + '" title="' + (pst(p) === '⏳' ? 'Une conversation travaille' : 'Une conversation t\'attend') + '"></span>' : '')
         + '<button class="pmore" data-pm="1" title="Options du projet">⋯</button>')
     + '</div>';
-  let ph = '<div class="prow none' + (!project && !flash ? ' on' : '') + (palScope === '' ? ' view' : '') + '" id="mNoProj" title="Conversations sans projet"' + (pq && !fold('sans projet aucun').includes(pq) ? ' hidden' : '') + '><span class="pi">∅</span><span class="pn">Sans projet</span><small id="noProjCnt">' + (cnt('') || '') + '</small></div>';
+  let ph = '<div class="prow none' + (!project && !flash ? ' on' : '') + (palScope === '' ? ' view' : '') + '" id="mNoProj" title="Conversations sans projet"' + (pq && !fold('sans projet aucun').includes(pq) ? ' hidden' : '') + '><span class="pi">∅</span><span class="ptx"><span class="pn">Sans projet</span>' + pmeta('').replace('class="pmeta"', 'class="pmeta" id="noProjCnt"') + '</span></div>';
   const pins = ORG.pins.filter(vis);
   if (pins.length || (pdrag && pdrag.p)) ph += '<div class="plab" data-zone="pins">📌 Épinglés</div>' + pins.map(p => row(p)).join('');
   if (pins.length || (pdrag && pdrag.p)) ph += '<div class="plab" data-zone="top">Projets</div>';
@@ -1930,12 +2258,15 @@ function renderMenuNow() {
   if (!projects.length && !pq) ph += '<div class="mnone">Pas encore de projet : ＋ Projet.</div>';
   if (setHTML($('#mProjects'), ph)) { const i = $('#mProjects').querySelector('input'); if (i && document.activeElement !== i) { i.focus(); i.select(); } }
   const na = ARCH.size; $('#pArchived').hidden = !na; $('#pArchived').textContent = (showArch ? '🗄 Cacher les archivés' : '🗄 ' + na + ' archivé' + (na > 1 ? 's' : ''));
-  $('#mConvTitle').textContent = scope ? 'Conversations · ' + scope : 'Conversations sans projet';
+  $('#mConvTitle').textContent = scope || 'Sans projet';
+  $('#tabCn').textContent = mine.length || ''; $('#tabPn').textContent = projects.length || '';
+  const STL = { '⏳': ['run', 'En cours'], '🐾': ['you', 'Besoin de toi'], '❓': ['you', 'Question pour toi'], '🔐': ['you', 'Accord demandé'], '⏸': ['wait', 'En pause'], '✅': ['done', 'Terminée · pas relue'] };
+  const stChip = c => { const e = stOf(c), l = STL[e]; return e ? '<span class="cst s-' + (l ? l[0] : 'you') + '">' + (l ? l[1] : e) + '</span>' : ''; };
   const item = (c, ing, snip) => '<div class="mitem conv' + (ing ? ' ing' : '') + (conv && c.id === conv.id ? ' on' : '') + '" data-c="' + c.id + '">'
     + (cEdit === c.id
       ? '<input class="ren" data-ren="' + c.id + '" value="' + esc(c.title || '') + '" maxlength="60" placeholder="Titre de la conversation">'
-      : '<span class="grip" title="Glisser pour ranger : sur un sous-groupe, « Sans groupe » ou un projet">⠿</span><span class="tx">' + (stOf(c) ? '<span class="cst">' + stOf(c) + '</span>' : '') + esc(c.title || 'Conversation')
-        + '<small>' + ago(c.updated) + (c.project !== undefined && (c.project || '') !== scope ? ' · # ' + esc(c.project || 'sans projet') : '') + '</small>'
+      : '<span class="grip" title="Glisser pour ranger : sur un sous-groupe, « Sans groupe » ou un projet">⠿</span><span class="tx"><span class="ct">' + esc(c.title || 'Conversation') + '</span>'
+        + '<small>' + stChip(c) + ago(c.updated) + (c.project !== undefined && (c.project || '') !== scope ? ' · # ' + esc(c.project || 'sans projet') : '') + '</small>'
         + (snip ? '<small class="snip">' + snip + '</small>' : '') + '</span>'
         + '<button class="rn" data-rn="' + c.id + '" title="Renommer">✎</button>'
         + '<button class="del' + (convArm === c.id ? ' arm' : '') + '" data-del="' + c.id + '" title="Supprimer">' + (convArm === c.id ? 'Sûr ?' : '×') + '</button>')
@@ -1945,6 +2276,7 @@ function renderMenuNow() {
   if (q) {                                                             // recherche : titres et contenu de TOUTES les conversations (tous projets)
     const hits = convs.map(c => ({ c, s: snippet(c, q) })).filter(x => x.s !== null);
     $('#mConvTitle').textContent = hits.length ? hits.length + ' résultat' + (hits.length > 1 ? 's' : '') : 'Recherche';
+    $('#tabCn').textContent = hits.length || ''; $('#tabPn').textContent = projects.filter(p => fold(p).includes(q)).length || '';
     setHTML($('#mConvs'), hits.length ? hits.slice(0, 60).map(x => item(x.c, false, x.s)).join('') : '<div class="mnone">Aucune conversation ne contient « ' + esc($('#mSearch').value.trim()) + ' ».</div>');
     return;
   }
@@ -1962,10 +2294,17 @@ function renderMenuNow() {
     if (open) h += list.length ? list.map(c => item(c, true)).join('') : '<div class="mnone gin" data-dzg="' + esc(g) + '">Vide : glisse une conversation ici.</div>';
   });
   const loose = mine.filter(c => !(inScope(c) && c.group && gs.includes(c.group)));
-  if (gs.length && (loose.length || drag)) h += '<div class="mgrp loose" data-dz="loose">Sans groupe</div>';
-  h += loose.map(c => item(c, false)).join('');
+  // en cours ailleurs (autre projet) : tout en haut, avant les sous-groupes
+  const away = loose.filter(c => !inScope(c)), here = loose.filter(inScope).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  if (away.length) h = '<div class="mday">En cours dans d\'autres projets</div>' + away.map(c => item(c, false)).join('') + h;
+  if (gs.length && (here.length || drag)) h += '<div class="mgrp loose" data-dz="loose">Sans groupe</div>';
+  // en cours ailleurs (autre projet) d'abord, puis par date : on retrouve une conversation par « quand », pas seulement par titre
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), DAY = 864e5;
+  const dayOf = t => t >= t0 ? 'Aujourd\'hui' : t >= t0 - DAY ? 'Hier' : t >= t0 - 6 * DAY ? '7 derniers jours' : t >= t0 - 29 * DAY ? '30 derniers jours' : 'Plus ancien';
+  let lastDay = null;
+  here.forEach(c => { const d = dayOf(c.updated || 0); if (d !== lastDay && (here.length > 3 || gs.length)) h += '<div class="mday">' + d + '</div>'; lastDay = d; h += item(c, false); });
   if (!mine.length && !gs.length && !h) h = '<div class="mnone">' + (scope ? 'Pas encore de conversation dans ce projet.' : 'Pas encore de conversation.') + '</div>';
-  h = '<div class="mitem start" data-start="1"><span class="ic">＋</span><span class="tx">Nouvelle conversation' + (scope ? ' · ' + esc(scope) : '') + '</span></div>' + h;
+  h = '<div class="mitem start" data-start="1"><span class="ic">＋</span><span class="tx">Nouvelle conversation</span></div>' + h;
   if (drag) h = '<div class="dz" data-dz="new">＋ Dépose ici pour créer un sous-groupe</div>' + h;
   if (setHTML($('#mConvs'), h)) { const i = $('#mConvs').querySelector('input'); if (i && document.activeElement !== i) { i.focus(); i.select(); } }
   $('#mGroupAdd').hidden = flash;
@@ -1973,6 +2312,7 @@ function renderMenuNow() {
 // clics dans les menus : un seul gestionnaire par liste (les éléments peuvent être redessinés sans perdre leurs actions)
 // tuile = on passe dans ce projet (nouvelle conversation) et la palette reste ouverte sur ses conversations : un clic de plus pour en reprendre une
 function pickProject(p) {
+  setPalTab('c');                                                      // on montre ses conversations
   if (!flash && p === project) { palScope = null; $('#mSearch').value = ''; renderMenuNow(); return; }
   newChat({ project: p });
   $('#mSearch').value = ''; $('#ddP').classList.add('open'); renderMenuNow(); kbSel(null);
@@ -2166,10 +2506,19 @@ document.addEventListener('pointerup', () => {
 document.addEventListener('keydown', e => { if (pdrag && e.key === 'Escape') { e.stopPropagation(); endPDrag(false); } }, true);
 // ---- palette au clavier : Ctrl+K ouvre ; ↑↓ dans une colonne, ←→ passe d'une colonne à l'autre ; Entrée ouvre ; F2 renomme ; taper filtre ----
 let kbEl = null;
-const kbLeft = () => [...document.querySelectorAll('#mProjects .prow:not([hidden]), #mProjects .pfold')].filter(x => x.offsetParent);
-const kbRight = () => [...document.querySelectorAll('#pal #mConvs [data-c], #pal #mConvs [data-start]')].filter(x => x.offsetParent);
+const kbLeft = () => [...document.querySelectorAll('#mProjects .prow:not([hidden]), #mProjects .pfold')].filter(x => !x.closest('[hidden]'));   // volet caché (onglet) compris
+const kbRight = () => [...document.querySelectorAll('#pal #mConvs [data-c], #pal #mConvs [data-start]')].filter(x => !x.closest('[hidden]'));
 function kbItems() { return kbLeft().concat(kbRight()); }
+// fenêtre étroite : un seul volet à la fois (onglets) ; sélectionner un élément au clavier montre son volet
+let palTab = 'c';
+function setPalTab(t) {
+  palTab = t; const b = $('#pal .pbody'); if (!b) return;
+  b.classList.toggle('tab-c', t === 'c'); b.classList.toggle('tab-p', t === 'p');
+  document.querySelectorAll('#pal .ptabs [data-tab]').forEach(x => { x.classList.toggle('on', x.dataset.tab === t); x.setAttribute('aria-selected', x.dataset.tab === t); });
+}
+$('#pal .ptabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { setPalTab(b.dataset.tab); kbSel(null); } });
 function kbSel(el) {
+  if (el) setPalTab(el.closest('#mProjects') ? 'p' : 'c');
   if (kbEl) kbEl.classList.remove('kb');
   kbEl = el; if (el) { el.classList.add('kb'); el.scrollIntoView({ block: 'nearest' }); }
 }
@@ -2409,12 +2758,12 @@ $('#notes').onclick = e => { e.stopPropagation(); const p = $('#notepop'), was =
 document.addEventListener('click', e => { if (!inside(e, '#notepop, #notes')) $('#notepop').classList.remove('open'); });
 post('notes');
 function closeMenu() { palScope = null; closePMenu(); pEdit = null; document.querySelectorAll('.dd.open').forEach(d => d.classList.remove('open')); }
-function toggleDd(id) { const d = $(id), was = d.classList.contains('open'); closePops(); if (!was) { $('#mSearch').value = ''; $('#pNewBox').hidden = true; kbSel(null); d.classList.add('open'); post('projects'); renderMenuNow(); setTimeout(() => { if (!editingIn('#mConvs, #mProjects')) $('#mSearch').focus(); }, 30); } }
+function toggleDd(id) { const d = $(id), was = d.classList.contains('open'); closePops(); if (!was) { $('#mSearch').value = ''; $('#pNewBox').hidden = true; kbSel(null); d.classList.add('open'); setPalTab('c'); post('projects'); renderMenuNow(); setTimeout(() => { if (!editingIn('#mConvs, #mProjects')) $('#mSearch').focus(); }, 30); } }
 $('#mSearch').addEventListener('input', () => renderMenuNow());
 $('#ddProj').onclick = e => { e.stopPropagation(); toggleDd('#ddP'); };
 document.addEventListener('click', e => { if (!inside(e, '.dd')) closeMenu(); });
 $('#mNormal').onclick = () => { if (flash) newChat({ project: '' }); };
-$('#mFlash').onclick = () => { if (!flash) newChat({ flash: true }); };
+$('#mFlash').onclick = () => { if (!flash) newChat({ flash: true }); else newChat({ project: '' }); };   // une seule puce : rallumer = retour à une conversation enregistrée
 // glisser l'en-tête = déplacer la fenêtre
 $('header').addEventListener('mousedown', e => { if (e.button === 0 && !e.target.closest('button, #sub')) { e.preventDefault(); post('drag'); } });
 // bords et coins : agrandir / réduire la fenêtre (C# suit la souris ; taille minimale imposée côté C#)
@@ -2444,7 +2793,7 @@ function closePops() {
   closeMenu();
   ['#updpop', '#notepop', '#ctxm'].forEach(q => { const p = $(q); if (p) p.classList.remove('open'); });
 }
-function anyPop() { return !!document.querySelector('.dd.open, #updpop.open, #notepop.open, #ctxm.open'); }
+function anyPop() { return !!document.querySelector('.dd.open, #updpop.open, #notepop.open, #ctxm.open, #stymenu:not([hidden])'); }
 document.addEventListener('pointerdown', () => { ptrDown = true; }, true);
 document.addEventListener('pointerup', () => { ptrDown = false; if (menuDirty) setTimeout(renderMenu, 0); }, true);   // après le clic
 document.addEventListener('pointermove', e => { if (ptrDown && !e.buttons) { ptrDown = false; if (menuDirty) renderMenu(); } }, true);   // relâché hors de la page (glisser la fenêtre…)

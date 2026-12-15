@@ -71,6 +71,7 @@ $winmd = "Foundation", "Storage", "Data", "Graphics", "Media", "Globalization" |
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Security.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.VisualBasic.dll `
     /lib:"$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF" /r:UIAutomationClient.dll /r:UIAutomationTypes.dll /r:WindowsBase.dll `
     /r:"$Out\Microsoft.Web.WebView2.Core.dll" /r:"$Out\Microsoft.Web.WebView2.WinForms.dll" `
+    @(Get-ChildItem "$src\skills-bebene\*.md" | ForEach-Object { "/resource:$($_.FullName),skill.$($_.Name)" }) `
     /r:System.Runtime.dll @($winmd | ForEach-Object { "/r:$_" }) (Get-ChildItem "$src\*.cs").FullName   # tous les .cs : Program (démarrage), Companion (chat), Discussion, Agenda, Docs, Ocr…
 if ($LASTEXITCODE -ne 0) { throw "Échec de la compilation" }
 

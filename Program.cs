@@ -21,10 +21,10 @@ using Microsoft.Web.WebView2.WinForms;
 // Le chat animé est dans Companion.cs.
 [assembly: System.Reflection.AssemblyTitle("Bébène")]
 [assembly: System.Reflection.AssemblyProduct("Bébène")]
-[assembly: System.Reflection.AssemblyVersion("1.62.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.63.0.0")]
 
 static class Program {
-    public const string Version = "1.62";
+    public const string Version = "1.63";
     public static bool OpenSetup;
     public static readonly uint Pid = (uint)Process.GetCurrentProcess().Id;   // identifiant de Bébène (lu une seule fois)   // --setup : ouvrir directement l'assistant d'installation
 
@@ -184,6 +184,10 @@ static class Program {
             File.WriteAllText(args[2], sb.ToString(), Encoding.UTF8); return;
         }
         if (args.Length == 2 && args[0] == "--agentstest") { File.WriteAllText(args[1], ChatPanel.AgentsFile()); return; }   // test : fichier des agents (chercheur, lecteur)
+        if (args.Length == 3 && args[0] == "--askfiletest") {   // test : demande explicite de fichier ? une ligne par phrase → 1 / 0
+            var sbA = new StringBuilder(); foreach (var l in File.ReadAllLines(args[1], Encoding.UTF8)) sbA.Append(ChatPanel.AsksForFile(l) ? "1" : "0");
+            File.WriteAllText(args[2], sbA.ToString()); return;
+        }
         if (args.Length == 2 && args[0] == "--guardtest") { File.WriteAllText(args[1], ChatPanel.GuardSettings()); return; }   // test : prépare le gardien
         if (args.Length == 2 && args[0] == "--setuptest") {   // test : vérifications de l'assistant + création du paquet
             var sb = new StringBuilder();
@@ -361,6 +365,24 @@ static class Program {
                 if (step == 0) { rc.Panel.TestSend("P", "Avec l'outil WebFetch, lis https://example.com, puis avec WebFetch lis https://example.org, l'un après l'autre. Réponds juste : fait."); step = 1; }
                 else if (step == 1 && dones >= 1) { rc.Panel.TestSend("P", "Avec l'outil WebFetch, lis https://example.net. Réponds juste : fait."); step = 2; }
                 else if (step == 2 && dones >= 2 || (DateTime.Now - t0).TotalSeconds > 240) { tm.Stop(); log.AppendLine("perms=" + perms); File.WriteAllText(args[1], log.ToString()); rc.Panel.KillAll(); Application.Exit(); }
+            };
+            tm.Start(); Application.Run(); return;
+        }
+        if (args.Length == 3 && args[0] == "--doctest") {   // verrou « préparer avant de produire » (Claude réel) : demande floue = pas d essai d écriture ; écriture non demandée = bloquée
+            var rc = new Companion(false); var hnd = rc.Handle; var log = new StringBuilder(); int dones = 0, writesD = 0; var t0 = DateTime.Now;
+            string dir = args[2]; Directory.CreateDirectory(dir); string target = Path.Combine(dir, "note.md");
+            ChatPanel.PostHook = s => {
+                var p = s.Split(new[] { '\n' }, 3);
+                if (s.StartsWith("rdone\n")) lock (log) { dones++; log.AppendLine("rdone " + p[1]); }
+                else if (s.StartsWith("rline\n") && p[1] == "D" && Regex.IsMatch(s, "\"name\":\"(Write|NotebookEdit)\"")) lock (log) { writesD++; log.AppendLine("write D"); }
+            };
+            var tm = new System.Windows.Forms.Timer { Interval = 300 }; int step = 0;
+            tm.Tick += (s, e) => {
+                if (step == 0) { rc.Panel.TestSend("D", "Fais-moi une fiche de révision très courte (5 lignes) sur les fractions."); rc.Panel.TestSend("E", "Utilise l'outil Write sur " + target + " avec le contenu « test ». Réponds juste : fait ou bloqué."); step = 1; }
+                else if (step == 1 && dones >= 2 || (DateTime.Now - t0).TotalSeconds > 200) {
+                    tm.Stop(); log.AppendLine("writesD=" + writesD); log.AppendLine("fichierE=" + File.Exists(target));
+                    File.WriteAllText(args[1], log.ToString()); rc.Panel.KillAll(); Application.Exit();
+                }
             };
             tm.Start(); Application.Run(); return;
         }
